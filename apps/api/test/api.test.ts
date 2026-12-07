@@ -1,4 +1,4 @@
-// Pruebas de la API contra un PostgreSQL real (el de docker-compose.yml por defecto).
+// Pruebas de la API contra un PostgreSQL real (el de pruebas de docker-compose.yml, puerto 5433, por defecto).
 // Comprueban la autenticación con Better Auth y que cada petición solo ve
 // los datos de las organizaciones de su usuario.
 import 'reflect-metadata';
@@ -14,7 +14,7 @@ import { createApp } from '../src/app.js';
 import type { ApiConfig } from '../src/config.js';
 import { DbService } from '../src/db/db.service.js';
 
-const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
+const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5433/postgres';
 const DB = `turnos_api_test_${process.pid}`;
 const MIGRATIONS_DIR = fileURLToPath(new URL('../../../../packages/db/migrations', import.meta.url));
 const PASSWORDS = { owner: 'owner-test', app: 'app-test', auth: 'auth-test' };
@@ -151,5 +151,84 @@ describe('Aislamiento por organización', () => {
 
   test('ninguna consulta de la aplicación se ejecuta sin usuario', async () => {
     await assert.rejects(app.get(DbService).query('SELECT 1'), /fuera del contexto de un usuario/);
+  });
+});
+
+describe('Invitaciones (fase 1)', () => {
+  // En este punto: Ana administra la organización A y su Grupo 1; Bruno es miembro de A sin grupo.
+  let carmen = '';
+  let groupId = '';
+  let token = '';
+  let requestId = '';
+
+  before(async () => {
+    carmen = await signUp('carmen@example.com', 'Carmen');
+    groupId = (await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body[0].id;
+  });
+
+  test('sin permiso de invitar no se obtiene el enlace', async () => {
+    const group = await call('GET', `/groups/${groupId}`, { cookie: bruno });
+    assert.deepEqual(group.body.permissions, { invite: false, revokeInvitation: false, resolveJoinRequests: false, grantInvite: false });
+    assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: bruno })).status, 403);
+  });
+
+  test('el administrador obtiene el enlace del grupo, siempre el mismo mientras esté activo (I5)', async () => {
+    const first = await call('GET', `/groups/${groupId}/invitation`, { cookie: ana });
+    assert.equal(first.status, 200);
+    token = first.body.token;
+    assert.match(token, /^[A-Za-z0-9_-]{32}$/);
+    assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token, token);
+  });
+
+  test('quien abre el enlace ve el grupo y pide entrar, pero no entra todavía (I4)', async () => {
+    const preview = await call('GET', `/invitations/${token}`, { cookie: carmen });
+    assert.deepEqual(preview.body, { groupId, groupName: 'Grupo 1', organizationName: 'Organización A', alreadyMember: false, requestPending: false });
+    const join = await call('POST', `/invitations/${token}/join`, { cookie: carmen });
+    assert.equal(join.status, 201);
+    requestId = join.body.requestId;
+    assert.equal((await call('GET', `/invitations/${token}`, { cookie: carmen })).body.requestPending, true);
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).status, 404);
+  });
+
+  test('el administrador ve quién pide entrar y lo aprueba; entra como trabajador (I2, I7)', async () => {
+    const pending = await call('GET', `/groups/${groupId}/join-requests`, { cookie: ana });
+    assert.deepEqual(pending.body.map((r: { name: string; email: string }) => [r.name, r.email]), [['Carmen', 'carmen@example.com']]);
+    assert.equal((await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: bruno })).status, 403);
+    assert.equal((await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana })).status, 200);
+    const again = await call('POST', `/groups/${groupId}/join-requests/${requestId}/reject`, { cookie: ana });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.message, 'La solicitud ya está resuelta');
+
+    const group = await call('GET', `/groups/${groupId}`, { cookie: carmen });
+    assert.equal(group.body.myRole, 'worker');
+    assert.equal(group.body.permissions.invite, false);
+    assert.equal((await call('POST', `/invitations/${token}/join`, { cookie: carmen })).body.message, 'Ya perteneces a este grupo');
+  });
+
+  test('con el permiso de invitar se comparte el enlace, pero no se desactiva ni se aprueba (I1, I6, I7, I8)', async () => {
+    const members = await call('GET', `/groups/${groupId}/members`, { cookie: ana });
+    const carmenId = members.body.find((m: { email: string }) => m.email === 'carmen@example.com').id;
+    assert.equal((await call('PATCH', `/groups/${groupId}/members/${carmenId}`, { cookie: carmen, body: { canInvite: true } })).status, 403);
+    const granted = await call('PATCH', `/groups/${groupId}/members/${carmenId}`, { cookie: ana, body: { canInvite: true } });
+    assert.deepEqual(granted.body, { userId: carmenId, canInvite: true });
+
+    assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: carmen })).body.token, token);
+    assert.equal((await call('POST', `/groups/${groupId}/invitation/revoke`, { cookie: carmen })).status, 403);
+    assert.equal((await call('GET', `/groups/${groupId}/join-requests`, { cookie: carmen })).status, 403);
+    assert.equal((await call('GET', `/groups/${groupId}/members`, { cookie: carmen })).status, 403);
+  });
+
+  test('el administrador desactiva el enlace; el antiguo deja de valer y el siguiente es nuevo (I6)', async () => {
+    assert.deepEqual((await call('POST', `/groups/${groupId}/invitation/revoke`, { cookie: ana })).body, { revoked: true });
+    const old = await call('GET', `/invitations/${token}`, { cookie: bruno });
+    assert.equal(old.status, 404);
+    assert.equal(old.body.message, 'La invitación no existe o ya no está activa');
+    const fresh = await call('GET', `/groups/${groupId}/invitation`, { cookie: carmen });
+    assert.notEqual(fresh.body.token, token);
+  });
+
+  test('un código mal formado no existe', async () => {
+    assert.equal((await call('GET', '/invitations/no-vale', { cookie: carmen })).status, 404);
+    assert.equal((await call('GET', `/invitations/${'x'.repeat(30)}`)).status, 401, 'sin sesión no se consulta');
   });
 });

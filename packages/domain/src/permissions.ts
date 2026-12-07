@@ -35,7 +35,10 @@ export const GROUP_ADMIN_ACTIONS = [
   'visibility.configure',
   'access.configure',
   'calendar.view_collective',
+  'invitation.revoke', // desactivar el enlace del grupo (decisión I6)
+  'invitation.grant',  // dar o quitar el permiso de invitar (decisión I8)
 ] as const;
+// Aprobar o rechazar a quien pide entrar es 'member.add' (decisión I7).
 
 /** Acciones de consulta propia de cualquier miembro activo (sección 3.B). */
 export const SELF_ACTIONS = [
@@ -49,6 +52,7 @@ export const SELF_ACTIONS = [
 export const CONDITIONAL_ACTIONS = [
   'calendar.view_collective', // si el administrador lo permite
   'request.create',           // solo en modalidad "con solicitudes"
+  'member.invite',            // administradores, o quien tenga el permiso de invitar (decisión I1)
 ] as const;
 
 export type Action =
@@ -62,6 +66,8 @@ export interface GroupMembership {
   accessMode: AccessMode;
   /** false si la persona ya ha dejado el grupo (decisión A4). */
   active: boolean;
+  /** Permiso de invitar que un administrador puede dar (decisiones I1 e I8). */
+  canInvite: boolean;
 }
 
 /** Quién actúa, respecto a una organización y un grupo concretos. */
@@ -101,5 +107,6 @@ export function can(actor: Actor, action: Action, settings: GroupSettings): bool
   if (has(SELF_ACTIONS, action)) return true;
   if (action === 'calendar.view_collective') return settings.collectiveCalendarVisibleToWorkers;
   if (action === 'request.create') return member.accessMode === 'requests';
+  if (action === 'member.invite') return member.canInvite;
   return false;
 }

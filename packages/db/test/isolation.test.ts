@@ -5,7 +5,7 @@
 //  - el sistema de migraciones es seguro de repetir.
 //
 // Variable: TEST_DATABASE_ADMIN_URL (superusuario, base `postgres`).
-// Por defecto, el PostgreSQL de docker-compose.yml.
+// Por defecto, el PostgreSQL de pruebas de docker-compose.yml (puerto 5433).
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { APP_ROLE, AUTH_ROLE, OWNER_ROLE, bootstrap, dropDatabase } from '../src
 import { migrate } from '../src/migrate.ts';
 import { literal, sql, withCredentials } from '../src/client.ts';
 
-const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
+const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5433/postgres';
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
 const DB = `turnos_test_${process.pid}`;
 const OWNER_PASSWORD = 'owner-test-password';
@@ -226,6 +226,100 @@ describe('Rol de autenticación (turnos_auth)', () => {
     for (const table of ['organizations', 'organization_memberships', 'groups', 'group_memberships', 'audit_events']) {
       await assert.rejects(lines(authUrl, `SELECT count(*) FROM ${table}`), /permission denied/, table);
     }
+  });
+});
+
+describe('Invitaciones a grupos (0005)', () => {
+  // En este punto: dani administra el grupo 1 de A; carla es trabajadora del grupo 1.
+  const fran = randomUUID(); // no pertenece a ninguna organización
+  const gina = randomUUID(); // tampoco
+  const token = () => randomUUID().replaceAll('-', '');
+  let firstToken = '';
+  let franRequest = '';
+
+  const invite = (userId: string, t: string) => as(userId, `INSERT INTO group_invitations (organization_id, group_id, token, created_by)
+    VALUES (${literal(orgA)}, ${literal(group1)}, ${literal(t)}, ${literal(userId)}) RETURNING token`);
+
+  before(async () => {
+    await createUser(fran, 'fran@example.com', 'Fran');
+    await createUser(gina, 'gina@example.com', 'Gina');
+  });
+
+  test('un trabajador sin permiso de invitar no ve ni crea el enlace', async () => {
+    await assert.rejects(invite(carla, token()), /row-level security/);
+    assert.deepEqual(await as(carla, 'SELECT count(*) FROM group_invitations'), ['0']);
+  });
+
+  test('el administrador del grupo crea el enlace, y solo hay uno activo por grupo (I5)', async () => {
+    firstToken = token();
+    assert.deepEqual(await invite(dani, firstToken), [firstToken]);
+    await assert.rejects(invite(dani, token()), /group_invitations_one_active_idx/);
+  });
+
+  test('quien recibe el permiso de invitar ve el enlace, pero no lo desactiva (I1, I6)', async () => {
+    await as(dani, `UPDATE group_memberships SET can_invite = true WHERE group_id = ${literal(group1)} AND user_id = ${literal(carla)}`);
+    assert.deepEqual(await as(carla, 'SELECT token FROM group_invitations WHERE revoked_at IS NULL'), [firstToken]);
+    assert.deepEqual(await as(carla, `UPDATE group_invitations SET revoked_at = now() WHERE token = ${literal(firstToken)} RETURNING id`), []);
+  });
+
+  test('un trabajador no puede darse el permiso de invitar', async () => {
+    await as(dani, `UPDATE group_memberships SET can_invite = false WHERE group_id = ${literal(group1)} AND user_id = ${literal(carla)}`);
+    assert.deepEqual(await as(carla, `UPDATE group_memberships SET can_invite = true
+                                      WHERE group_id = ${literal(group1)} AND user_id = ${literal(carla)} RETURNING user_id`), []);
+  });
+
+  test('quien abre el enlace ve a qué grupo entraría, y pedirlo no le da acceso (I4)', async () => {
+    assert.deepEqual(await as(fran, `SELECT group_name, organization_name, already_member, request_pending
+                                     FROM app.invitation_preview(${literal(firstToken)})`), ['Grupo 1\tOrganización A\tf\tf']);
+    franRequest = (await as(fran, `SELECT app.request_to_join(${literal(firstToken)})`))[0] ?? '';
+    assert.deepEqual(await as(fran, `SELECT app.request_to_join(${literal(firstToken)})`), [franRequest], 'pedirlo dos veces no duplica');
+    assert.deepEqual(await as(fran, 'SELECT count(*) FROM groups'), ['0']);
+    assert.deepEqual(await as(fran, 'SELECT status FROM group_join_requests'), ['pending']);
+  });
+
+  test('solo los administradores ven y resuelven las solicitudes (I7)', async () => {
+    await as(dani, `UPDATE group_memberships SET can_invite = true WHERE group_id = ${literal(group1)} AND user_id = ${literal(carla)}`);
+    assert.deepEqual(await as(carla, 'SELECT count(*) FROM group_join_requests'), ['0']);
+    await assert.rejects(as(carla, `SELECT app.resolve_join_request(${literal(franRequest)}, true)`), /Solicitud no encontrada/);
+    await assert.rejects(as(bruno, `SELECT app.resolve_join_request(${literal(franRequest)}, true)`), /Solicitud no encontrada/);
+    assert.deepEqual(await as(bruno, 'SELECT count(*) FROM group_invitations'), ['0']);
+    assert.deepEqual(await as(dani, 'SELECT count(*) FROM group_join_requests'), ['1']);
+    assert.deepEqual(await as(dani, `SELECT display_name, email FROM app.pending_join_requests(${literal(group1)})`),
+      ['Fran\tfran@example.com']);
+    await assert.rejects(as(carla, `SELECT * FROM app.pending_join_requests(${literal(group1)})`), /Grupo no encontrado/);
+  });
+
+  test('al aprobar, entra como trabajador con modalidad «con solicitudes» (I2)', async () => {
+    await as(dani, `SELECT app.resolve_join_request(${literal(franRequest)}, true)`);
+    assert.deepEqual(await as(fran, `SELECT role, access_mode, can_invite FROM group_memberships WHERE user_id = ${literal(fran)}`),
+      ['worker\trequests\tf']);
+    assert.deepEqual(await as(fran, `SELECT role FROM organization_memberships WHERE user_id = ${literal(fran)}`), ['member']);
+    assert.deepEqual(await as(fran, 'SELECT name FROM groups ORDER BY name'), ['Grupo 1', 'Grupo 2']);
+    await assert.rejects(as(dani, `SELECT app.resolve_join_request(${literal(franRequest)}, false)`), /ya está resuelta/);
+    await assert.rejects(as(fran, `SELECT app.request_to_join(${literal(firstToken)})`), /Ya perteneces/);
+  });
+
+  test('al rechazar, no entra', async () => {
+    const request = (await as(gina, `SELECT app.request_to_join(${literal(firstToken)})`))[0] ?? '';
+    await as(ana, `SELECT app.resolve_join_request(${literal(request)}, false)`); // el administrador de organización también resuelve
+    assert.deepEqual(await as(gina, 'SELECT count(*) FROM organizations'), ['0']);
+    assert.deepEqual(await as(gina, 'SELECT status FROM group_join_requests'), ['rejected']);
+  });
+
+  test('un enlace desactivado deja de funcionar y se puede crear otro (I6)', async () => {
+    await as(dani, `UPDATE group_invitations SET revoked_at = now(), revoked_by = ${literal(dani)} WHERE token = ${literal(firstToken)}`);
+    await assert.rejects(as(gina, `SELECT * FROM app.invitation_preview(${literal(firstToken)})`), /ya no está activa/);
+    await assert.rejects(as(gina, `SELECT app.request_to_join(${literal(firstToken)})`), /ya no está activa/);
+    const second = token();
+    assert.deepEqual(await invite(carla, second), [second], 'quien tiene el permiso crea el nuevo enlace');
+  });
+
+  test('las invitaciones y solicitudes quedan en la auditoría', async () => {
+    const rows = await asOwner(`SELECT entity_type, action, count(*) FROM audit_events
+                                WHERE entity_type IN ('group_invitations', 'group_join_requests')
+                                GROUP BY 1, 2 ORDER BY 1, 2`);
+    assert.deepEqual(rows, ['group_invitations\tinsert\t2', 'group_invitations\tupdate\t1',
+                            'group_join_requests\tinsert\t2', 'group_join_requests\tupdate\t2']);
   });
 });
 

@@ -1,7 +1,6 @@
-import {
-  Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post,
-} from '@nestjs/common';
-import { can, type Actor, type OrganizationRole } from '@turnos/domain';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import type { OrganizationRole } from '@turnos/domain';
+import { AccessService } from './access.js';
 import { CurrentUser, Public } from './auth/auth.guard.js';
 import type { SessionUser } from './auth/auth.js';
 import { DbService } from './db/db.service.js';
@@ -34,12 +33,9 @@ export class MeController {
   }
 }
 
-// Las acciones de organización no dependen de la configuración de un grupo.
-const NO_GROUP_SETTINGS = { collectiveCalendarVisibleToWorkers: false };
-
 @Controller('organizations')
 export class OrganizationsController {
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly access: AccessService) {}
 
   @Get()
   list() {
@@ -59,30 +55,17 @@ export class OrganizationsController {
 
   @Get(':orgId/groups')
   async groups(@Param('orgId', ParseUUIDPipe) orgId: string) {
-    await this.actorIn(orgId);
+    await this.access.organizationActor(orgId);
     return this.db.query<{ id: string; name: string }>(
       'SELECT id, name FROM groups WHERE organization_id = $1 ORDER BY name', [orgId]);
   }
 
   @Post(':orgId/groups')
   async createGroup(@Param('orgId', ParseUUIDPipe) orgId: string, @Body(new ZodPipe(NameInput)) body: NameInput) {
-    const actor = await this.actorIn(orgId);
-    if (!can(actor, 'group.create', NO_GROUP_SETTINGS)) {
-      throw new ForbiddenException('Solo el administrador de la organización crea grupos');
-    }
+    const actor = await this.access.organizationActor(orgId);
+    this.access.require(actor, 'group.create', 'Solo el administrador de la organización crea grupos');
     const [group] = await this.db.query<{ id: string; name: string }>(
       'INSERT INTO groups (organization_id, name) VALUES ($1, $2) RETURNING id, name', [orgId, body.name]);
     return group;
-  }
-
-  /**
-   * Papel de la persona en la organización. Si no pertenece, responde 404:
-   * no se revela si una organización ajena existe.
-   */
-  private async actorIn(orgId: string): Promise<Actor> {
-    const [row] = await this.db.query<{ role: OrganizationRole }>(
-      'SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = app.current_user_id()', [orgId]);
-    if (!row) throw new NotFoundException('Organización no encontrada');
-    return { organizationRole: row.role, membership: null };
   }
 }

@@ -1,8 +1,17 @@
 # apps/mobile
 
-App Expo (SDK 58, React Native) para iOS, Android y, más adelante, el panel web.
+App Expo (SDK 58, React Native) para iOS, Android y, más adelante, el panel web. Navegación con Expo Router: cada archivo de `src/app/` es una pantalla.
 
-Fase 0: inicio de sesión y alta con correo y contraseña, lista de organizaciones propias y alta de una organización.
+| Pantalla | Archivo |
+| --- | --- |
+| Inicio de sesión y alta | `src/app/sign-in.tsx` |
+| Inicio: tus organizaciones, crear una, unirte con un código | `src/app/index.tsx` |
+| Grupos de una organización | `src/app/org/[orgId].tsx` |
+| Un grupo y las acciones que te permite | `src/app/group/[groupId]/index.tsx` |
+| Invitar: QR, enlace para compartir, desactivar | `src/app/group/[groupId]/invite.tsx` |
+| Solicitudes para entrar (aprobar o rechazar) | `src/app/group/[groupId]/requests.tsx` |
+| Miembros y permiso de invitar | `src/app/group/[groupId]/members.tsx` |
+| Unirse con un enlace o un código | `src/app/unirse.tsx` |
 
 ## Abrirla en el iPhone con Expo Go
 
@@ -14,6 +23,10 @@ Fase 0: inicio de sesión y alta con correo y contraseña, lista de organizacion
 La app busca la API en `EXPO_PUBLIC_API_URL` (archivo `apps/mobile/.env.local`, no se sube a git). Si no existe, usa la IP del PC que sirve la app, con el puerto 3000.
 
 Si el iPhone no conecta, revisa que el cortafuegos de Windows permite a Node.js recibir conexiones en la red Wi-Fi.
+
+## Enlaces de invitación
+
+El QR y el enlace abren la pantalla `unirse` con el código. En Expo Go el enlace empieza por `exp://` y solo funciona mientras tu PC sirve la app; en la app publicada empezará por `turnos://`. Para que un enlace `https://` abra la app (o la tienda si no está instalada) hará falta un dominio propio.
 
 ## Dependencias
 

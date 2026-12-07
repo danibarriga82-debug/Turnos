@@ -5,7 +5,7 @@ import { API_URL } from './config';
 import { styles } from './styles';
 
 /** Inicio de sesión y alta con correo y contraseña. */
-export function SignInScreen() {
+export function SignInForm({ intro }: { intro?: string }) {
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -26,6 +26,7 @@ export function SignInScreen() {
   return (
     <View style={styles.screen}>
       <Text style={styles.title}>Turnos</Text>
+      {intro && <Text style={styles.subtitle}>{intro}</Text>}
       <Text style={styles.subtitle}>{mode === 'signIn' ? 'Inicia sesión' : 'Crea tu cuenta'}</Text>
 
       {mode === 'signUp' && (

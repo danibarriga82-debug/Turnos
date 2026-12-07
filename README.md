@@ -6,7 +6,7 @@ Documento de análisis y arquitectura: https://claude.ai/artifact/78epxY8tLrpUCA
 
 ## Estado
 
-Fase 0 (fundaciones): terminada en local; pendiente de la primera ejecución del CI en GitHub.
+Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones a grupos hechas; falta invitar por correo.
 
 | Pieza | Estado |
 | --- | --- |
@@ -16,7 +16,9 @@ Fase 0 (fundaciones): terminada en local; pendiente de la primera ejecución del
 | Roles y permisos (`@turnos/domain`) | Hecho y probado |
 | Servidor NestJS (`apps/api`), con `app.user_id` fijado en cada petición | Hecho y probado |
 | Autenticación con Better Auth: correo y contraseña (Argon2id) | Hecho y probado. Apple y Google: preparados, faltan sus credenciales |
-| App Expo (`apps/mobile`), se abre en Expo Go | Hecho: alta, inicio de sesión, organizaciones |
+| App Expo (`apps/mobile`), se abre en Expo Go | Hecho: alta, inicio de sesión, organizaciones, grupos |
+| Invitaciones a grupos por enlace y QR, con aprobación (decisiones I1 a I8) | Hecho y probado |
+| Invitaciones por correo | Pendiente: hace falta un servicio de envío de correo |
 
 ## Estructura
 
@@ -41,13 +43,13 @@ docs/
 ## Pruebas
 
 ```bash
-docker compose up -d --wait   # PostgreSQL 16 en localhost:5432 (usuario y contraseña: postgres)
+docker compose up -d --wait   # PostgreSQL 16: desarrollo en el puerto 5432, pruebas en el 5433
 pnpm install
 pnpm typecheck
 pnpm test
 ```
 
-Las pruebas usan por defecto el PostgreSQL de `docker-compose.yml`. Para usar otro, define `TEST_DATABASE_ADMIN_URL` con la URL de un superusuario conectada a la base `postgres`.
+Las pruebas usan por defecto el PostgreSQL de pruebas (puerto 5433), separado del de desarrollo: los roles de PostgreSQL son de todo el servidor y las pruebas les cambian la contraseña. Para usar otro servidor, define `TEST_DATABASE_ADMIN_URL` con la URL de un superusuario conectada a la base `postgres`. Nunca uses el de desarrollo o producción.
 
 Las pruebas crean una base de datos temporal, aplican las migraciones, comprueban el aislamiento entre organizaciones, los roles y la auditoría, y la borran al terminar.
 

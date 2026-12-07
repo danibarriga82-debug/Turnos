@@ -23,6 +23,17 @@ La API escucha en el puerto 3000 de todas las interfaces de red, para que el mó
 | `POST /organizations` | Sí | Crea una organización; quien la crea queda como administrador (A3) |
 | `GET /organizations/:id/groups` | Sí | Grupos de la organización (404 si no perteneces) |
 | `POST /organizations/:id/groups` | Sí | Crea un grupo; solo el administrador de organización |
+| `GET /groups/:id` | Sí | El grupo, tu papel y lo que puedes hacer en él |
+| `GET /groups/:id/invitation` | Sí | Enlace activo del grupo (lo crea si no hay); administradores o quien tenga permiso de invitar |
+| `POST /groups/:id/invitation/revoke` | Sí | Desactiva el enlace; solo administradores |
+| `GET /groups/:id/join-requests` | Sí | Solicitudes pendientes para entrar; solo administradores |
+| `POST /groups/:id/join-requests/:requestId/approve` · `/reject` | Sí | Aprueba o rechaza; solo administradores |
+| `GET /groups/:id/members` | Sí | Miembros activos; solo administradores |
+| `PATCH /groups/:id/members/:userId` | Sí | `{ "canInvite": true }` da o quita el permiso de invitar; solo administradores |
+| `GET /invitations/:codigo` | Sí | A qué grupo lleva un enlace |
+| `POST /invitations/:codigo/join` | Sí | Pide entrar; queda pendiente de aprobación |
+
+Las reglas de las invitaciones son las decisiones I1 a I8 de `docs/decisiones-funcionales.md`.
 
 ## Compilación
 

@@ -1,5 +1,10 @@
-# PostgreSQL 16 para desarrollo y pruebas locales.
-# Arrancar: docker compose up -d     Parar: docker compose down
+# PostgreSQL 16 para desarrollo (puerto 5432) y para pruebas (puerto 5433).
+# Arrancar: docker compose up -d --wait     Parar: docker compose down
+#
+# Son dos servidores separados a propósito: los roles de PostgreSQL
+# (turnos_owner, turnos_app, turnos_auth) son de todo el servidor, y las
+# pruebas les ponen sus propias contraseñas. En un servidor compartido
+# dejarían de funcionar las de tu .env.
 services:
   postgres:
     image: postgres:16
@@ -10,6 +15,22 @@ services:
       - "5432:5432"
     volumes:
       - turnos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-test:
+    image: postgres:16
+    container_name: turnos-postgres-test
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    # Sin volumen: los datos de prueba viven en memoria y desaparecen al pararlo.
+    tmpfs:
+      - /var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 5s

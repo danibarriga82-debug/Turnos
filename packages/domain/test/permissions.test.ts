@@ -14,10 +14,10 @@ const hidden: GroupSettings = { collectiveCalendarVisibleToWorkers: false };
 
 const outsider: Actor = { organizationRole: null, membership: null };
 const orgAdmin: Actor = { organizationRole: 'org_admin', membership: null };
-const groupAdmin: Actor = { organizationRole: 'member', membership: { role: 'admin', accessMode: 'requests', active: true } };
-const readOnlyWorker: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'read_only', active: true } };
-const requestingWorker: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'requests', active: true } };
-const formerWorker: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'requests', active: false } };
+const groupAdmin: Actor = { organizationRole: 'member', membership: { role: 'admin', accessMode: 'requests', active: true, canInvite: false } };
+const readOnlyWorker: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'read_only', active: true, canInvite: false } };
+const requestingWorker: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'requests', active: true, canInvite: false } };
+const formerWorker: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'requests', active: false, canInvite: false } };
 const memberOfOtherGroup: Actor = { organizationRole: 'member', membership: null };
 
 describe('Permisos', () => {
@@ -76,7 +76,7 @@ describe('Permisos', () => {
   });
 
   test('un administrador de grupo que se fue pierde sus permisos de administración', () => {
-    const formerAdmin: Actor = { organizationRole: 'member', membership: { role: 'admin', accessMode: 'requests', active: false } };
+    const formerAdmin: Actor = { organizationRole: 'member', membership: { role: 'admin', accessMode: 'requests', active: false, canInvite: false } };
     assert.equal(can(formerAdmin, 'request.resolve', visible), false);
     assert.equal(can(formerAdmin, 'calendar.edit', visible), false);
   });
@@ -84,5 +84,33 @@ describe('Permisos', () => {
   test('ser miembro de la organización no da acceso a un grupo ajeno', () => {
     assert.equal(can(memberOfOtherGroup, 'calendar.view_own', visible), false);
     assert.equal(can(memberOfOtherGroup, 'calendar.view_collective', visible), false);
+  });
+});
+
+describe('Invitaciones', () => {
+  const inviter: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'requests', active: true, canInvite: true } };
+
+  test('invitan los administradores y quien tiene el permiso de invitar (decisión I1)', () => {
+    assert.equal(can(orgAdmin, 'member.invite', hidden), true);
+    assert.equal(can(groupAdmin, 'member.invite', hidden), true);
+    assert.equal(can(inviter, 'member.invite', hidden), true);
+    assert.equal(can(requestingWorker, 'member.invite', hidden), false);
+  });
+
+  test('quien solo puede invitar no aprueba, no desactiva el enlace ni reparte el permiso (I6, I7, I8)', () => {
+    for (const action of ['member.add', 'invitation.revoke', 'invitation.grant', 'request.resolve'] as const) {
+      assert.equal(can(inviter, action, hidden), false, action);
+      assert.equal(can(groupAdmin, action, hidden), true, action);
+      assert.equal(can(orgAdmin, action, hidden), true, action);
+    }
+  });
+
+  test('quien deja el grupo pierde el permiso de invitar', () => {
+    const formerInviter: Actor = { organizationRole: 'member', membership: { role: 'worker', accessMode: 'requests', active: false, canInvite: true } };
+    assert.equal(can(formerInviter, 'member.invite', hidden), false);
+  });
+
+  test('ser miembro de la organización sin pertenecer al grupo no permite invitar a él', () => {
+    assert.equal(can(memberOfOtherGroup, 'member.invite', hidden), false);
   });
 });

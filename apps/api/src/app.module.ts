@@ -4,7 +4,10 @@ import pg from 'pg';
 import { AUTH, createAuth } from './auth/auth.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { API_CONFIG, type ApiConfig } from './config.js';
+import { AccessService } from './access.js';
 import { HealthController, MeController, OrganizationsController } from './controllers.js';
+import { GroupsController } from './groups.controller.js';
+import { InvitationsController } from './invitations.controller.js';
 import { APP_POOL, DbService } from './db/db.service.js';
 import { PgExceptionFilter } from './db/pg-exception.filter.js';
 import { UserContextInterceptor } from './db/user-context.interceptor.js';
@@ -21,7 +24,7 @@ export class AppModule implements OnApplicationShutdown {
   static forRoot(config: ApiConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, MeController, OrganizationsController],
+      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController],
       providers: [
         { provide: API_CONFIG, useValue: config },
         // Dos conexiones separadas, con roles distintos (ADR 0002 y 0004).
@@ -29,6 +32,7 @@ export class AppModule implements OnApplicationShutdown {
         { provide: AUTH_POOL, useFactory: () => new pg.Pool({ connectionString: config.databaseAuthUrl }) },
         { provide: AUTH, inject: [AUTH_POOL], useFactory: (pool: pg.Pool) => createAuth(config, pool) },
         DbService,
+        AccessService,
         // Orden en cada petición: AuthGuard (¿quién es?) → UserContextInterceptor (transacción con app.user_id).
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_INTERCEPTOR, useClass: UserContextInterceptor },
