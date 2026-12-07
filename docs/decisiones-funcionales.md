@@ -20,3 +20,15 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 | Un administrador de grupo tiene también las acciones de trabajador según su modalidad de acceso (puede pedir días si su modalidad es «con solicitudes»). | `packages/domain/src/permissions.ts` | La especificación no dice si el jefe de grupo hace solicitudes ni quién se las aprueba. |
 | Solo el administrador de organización crea grupos. | `0003_rls.sql`, `permissions.ts` | En autoservicio, quien crea la organización es el jefe que crea sus grupos. |
 | Solo el administrador de organización consulta la auditoría. | `0003_rls.sql` | Se ampliará a administradores de grupo si se decide. |
+
+## Preguntas abiertas de autenticación
+
+La fase 0 usa los valores por defecto de Better Auth en estos puntos. No son decisiones del producto: hay que confirmarlas o cambiarlas.
+
+| Pregunta | Valor actual | Dónde |
+| --- | --- | --- |
+| ¿Hay que verificar el correo antes de usar la app? | No se exige | `apps/api/src/auth/auth.ts` |
+| Longitud de la contraseña | De 8 a 128 caracteres | `apps/api/src/auth/auth.ts` |
+| ¿Cuánto dura una sesión sin volver a entrar? | 7 días, renovada con el uso | `apps/api/src/auth/auth.ts` |
+| Enlaces de invitación: quién invita, a qué (organización o grupo), con qué papel y cuánto caducan | Sin construir | Pendiente |
+| Recuperar la contraseña: hace falta un servicio de envío de correo | Sin construir | Pendiente |

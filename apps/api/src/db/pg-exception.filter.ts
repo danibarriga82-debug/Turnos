@@ -1,0 +1,35 @@
+import { Catch, Logger, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
+import type { Response } from 'express';
+import pg from 'pg';
+
+// Códigos de error de PostgreSQL que traducimos a respuestas HTTP.
+const STATUS_BY_CODE: Record<string, number> = {
+  '42501': 403, // insufficient_privilege: Row-Level Security o permisos
+  '23505': 409, // unique_violation
+  '23503': 400, // foreign_key_violation
+  '23514': 400, // check_violation
+  '22P02': 400, // invalid_text_representation (p. ej. UUID mal formado)
+  '22001': 400, // string_data_right_truncation
+};
+
+const MESSAGE_BY_STATUS: Record<number, string> = {
+  400: 'Datos no válidos',
+  403: 'No tienes permiso para esta acción',
+  409: 'Ya existe',
+  500: 'Error interno',
+};
+
+/** Convierte errores de PostgreSQL en respuestas HTTP sin filtrar detalles internos. */
+@Catch(pg.DatabaseError)
+export class PgExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger('PostgreSQL');
+
+  catch(error: pg.DatabaseError, host: ArgumentsHost): void {
+    const status = STATUS_BY_CODE[error.code ?? ''] ?? 500;
+    if (status === 500) this.logger.error(`${error.code ?? '?'} ${error.message}`);
+    host.switchToHttp().getResponse<Response>().status(status).json({
+      statusCode: status,
+      message: MESSAGE_BY_STATUS[status],
+    });
+  }
+}

@@ -8,12 +8,12 @@
 // Por defecto, el PostgreSQL de docker-compose.yml.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { cpSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { APP_ROLE, OWNER_ROLE, bootstrap, dropDatabase } from '../src/bootstrap.ts';
+import { APP_ROLE, AUTH_ROLE, OWNER_ROLE, bootstrap, dropDatabase } from '../src/bootstrap.ts';
 import { migrate } from '../src/migrate.ts';
 import { literal, sql, withCredentials } from '../src/client.ts';
 
@@ -22,9 +22,11 @@ const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
 const DB = `turnos_test_${process.pid}`;
 const OWNER_PASSWORD = 'owner-test-password';
 const APP_PASSWORD = 'app-test-password';
+const AUTH_PASSWORD = 'auth-test-password';
 
 const ownerUrl = withCredentials(ADMIN_URL, OWNER_ROLE, OWNER_PASSWORD, DB);
 const appUrl = withCredentials(ADMIN_URL, APP_ROLE, APP_PASSWORD, DB);
+const authUrl = withCredentials(ADMIN_URL, AUTH_ROLE, AUTH_PASSWORD, DB);
 
 /** Una fila por elemento, columnas separadas por tabulador (fácil de comparar). */
 async function lines(url: string, script: string): Promise<string[]> {
@@ -57,7 +59,7 @@ async function createUser(id: string, email: string, name: string): Promise<void
 }
 
 before(async () => {
-  await bootstrap({ adminUrl: ADMIN_URL, database: DB, ownerPassword: OWNER_PASSWORD, appPassword: APP_PASSWORD });
+  await bootstrap({ adminUrl: ADMIN_URL, database: DB, ownerPassword: OWNER_PASSWORD, appPassword: APP_PASSWORD, authPassword: AUTH_PASSWORD });
   await migrate(ownerUrl, MIGRATIONS_DIR);
 
   await createUser(ana, 'ana@example.com', 'Ana');
@@ -204,11 +206,34 @@ describe('Auditoría', () => {
   });
 });
 
+describe('Rol de autenticación (turnos_auth)', () => {
+  test('la API no puede leer sesiones ni contraseñas', async () => {
+    for (const table of ['auth_sessions', 'auth_accounts', 'auth_verifications']) {
+      await assert.rejects(as(ana, `SELECT count(*) FROM ${table}`), /permission denied/, table);
+    }
+  });
+
+  test('da de alta usuarios sin app.user_id, y la API solo los ve con contexto', async () => {
+    const eva = randomUUID();
+    await lines(authUrl, `INSERT INTO users (id, email, display_name) VALUES (${literal(eva)}, 'eva@example.com', 'Eva')`);
+    await lines(authUrl, `INSERT INTO auth_accounts (id, user_id, account_id, provider_id, password)
+                         VALUES (${literal(randomUUID())}, ${literal(eva)}, ${literal(eva)}, 'credential', 'hash')`);
+    assert.deepEqual(await as(null, `SELECT count(*) FROM users WHERE id = ${literal(eva)}`), ['0']);
+    assert.deepEqual(await as(eva, 'SELECT email FROM users'), ['eva@example.com']);
+  });
+
+  test('no puede tocar organizaciones, grupos ni auditoría', async () => {
+    for (const table of ['organizations', 'organization_memberships', 'groups', 'group_memberships', 'audit_events']) {
+      await assert.rejects(lines(authUrl, `SELECT count(*) FROM ${table}`), /permission denied/, table);
+    }
+  });
+});
+
 describe('Migraciones', () => {
   test('repetirlas no aplica nada dos veces', async () => {
     const result = await migrate(ownerUrl, MIGRATIONS_DIR);
     assert.deepEqual(result.applied, []);
-    assert.equal(result.skipped.length, 3);
+    assert.equal(result.skipped.length, readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).length);
   });
 
   test('detecta una migración ya aplicada que se ha editado', async () => {

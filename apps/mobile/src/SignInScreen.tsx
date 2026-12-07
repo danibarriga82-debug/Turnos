@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { authClient } from './auth-client';
+import { API_URL } from './config';
+import { styles } from './styles';
+
+/** Inicio de sesión y alta con correo y contraseña. */
+export function SignInScreen() {
+  const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    const result = mode === 'signIn'
+      ? await authClient.signIn.email({ email: email.trim(), password })
+      : await authClient.signUp.email({ email: email.trim(), password, name: name.trim() });
+    setBusy(false);
+    if (result.error) setError(result.error.message ?? 'No se ha podido completar');
+  }
+
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.title}>Turnos</Text>
+      <Text style={styles.subtitle}>{mode === 'signIn' ? 'Inicia sesión' : 'Crea tu cuenta'}</Text>
+
+      {mode === 'signUp' && (
+        <TextInput style={styles.input} placeholder="Nombre" value={name} onChangeText={setName} autoComplete="name" />
+      )}
+      <TextInput
+        style={styles.input} placeholder="Correo electrónico" value={email} onChangeText={setEmail}
+        autoCapitalize="none" autoComplete="email" keyboardType="email-address"
+      />
+      <TextInput
+        style={styles.input} placeholder="Contraseña" value={password} onChangeText={setPassword}
+        secureTextEntry autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+      />
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      <Pressable style={styles.button} onPress={submit} disabled={busy}>
+        {busy ? <ActivityIndicator color="#fff" /> : (
+          <Text style={styles.buttonText}>{mode === 'signIn' ? 'Entrar' : 'Crear cuenta'}</Text>
+        )}
+      </Pressable>
+
+      <Pressable onPress={() => { setMode(mode === 'signIn' ? 'signUp' : 'signIn'); setError(null); }}>
+        <Text style={styles.link}>
+          {mode === 'signIn' ? '¿No tienes cuenta? Créala' : '¿Ya tienes cuenta? Inicia sesión'}
+        </Text>
+      </Pressable>
+
+      <Text style={styles.hint}>Servidor: {API_URL}</Text>
+    </View>
+  );
+}

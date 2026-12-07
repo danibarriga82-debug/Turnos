@@ -1,5 +1,5 @@
 // Uso:
-//   node packages/db/src/cli.ts bootstrap   (necesita DATABASE_ADMIN_URL, DATABASE_NAME, OWNER_PASSWORD, APP_PASSWORD)
+//   node packages/db/src/cli.ts bootstrap   (necesita DATABASE_ADMIN_URL, DATABASE_NAME, OWNER_PASSWORD, APP_PASSWORD, AUTH_PASSWORD)
 //   node packages/db/src/cli.ts migrate     (necesita DATABASE_OWNER_URL)
 import { fileURLToPath } from 'node:url';
 import { bootstrap } from './bootstrap.ts';
@@ -24,6 +24,7 @@ if (command === 'bootstrap') {
     database: required('DATABASE_NAME'),
     ownerPassword: required('OWNER_PASSWORD'),
     appPassword: required('APP_PASSWORD'),
+    authPassword: required('AUTH_PASSWORD'),
   });
   console.log('Roles y base de datos preparados.');
 } else if (command === 'migrate') {

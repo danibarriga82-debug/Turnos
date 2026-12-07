@@ -1,7 +1,33 @@
 # apps/api
 
-Servidor NestJS. Pendiente: se crea en cuanto haya acceso al registro de npm.
+Servidor NestJS. Autenticación con Better Auth y aislamiento por organización con Row-Level Security (ver `docs/adr/0002` y `0004`).
 
-Primeros módulos: identidad y acceso (autenticación, sesiones), organizaciones y grupos.
-Cada petición abrirá una transacción con `SET LOCAL app.user_id` (ver docs/adr/0002-aislamiento-rls.md)
-y comprobará permisos con `@turnos/domain`.
+## Arrancar
+
+Desde la raíz del proyecto, con PostgreSQL en marcha y `.env` preparado (ver README principal):
+
+```bash
+pnpm dev:api
+```
+
+La API escucha en el puerto 3000 de todas las interfaces de red, para que el móvil la alcance.
+
+## Rutas
+
+| Ruta | Sesión | Qué hace |
+| --- | --- | --- |
+| `GET /health` | No | Comprueba que la API responde |
+| `/api/auth/*` | — | Better Auth: alta (`sign-up/email`), inicio (`sign-in/email`) y cierre de sesión (`sign-out`), sesión actual (`get-session`) |
+| `GET /me` | Sí | Persona y organizaciones a las que pertenece |
+| `GET /organizations` | Sí | Organizaciones propias y el papel en cada una |
+| `POST /organizations` | Sí | Crea una organización; quien la crea queda como administrador (A3) |
+| `GET /organizations/:id/groups` | Sí | Grupos de la organización (404 si no perteneces) |
+| `POST /organizations/:id/groups` | Sí | Crea un grupo; solo el administrador de organización |
+
+## Compilación
+
+NestJS necesita decoradores con metadatos de tipos, que Node no ejecuta por sí mismo. SWC compila `src` y `test` a `dist`; `tsc` solo comprueba tipos.
+
+## Pruebas
+
+`pnpm test` compila y ejecuta `test/api.test.ts` contra una base de datos temporal en el PostgreSQL de `docker-compose.yml`.

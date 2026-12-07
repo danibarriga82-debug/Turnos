@@ -6,7 +6,7 @@ Documento de análisis y arquitectura: https://claude.ai/artifact/78epxY8tLrpUCA
 
 ## Estado
 
-Fase 0 (fundaciones), en curso.
+Fase 0 (fundaciones): terminada en local; pendiente de la primera ejecución del CI en GitHub.
 
 | Pieza | Estado |
 | --- | --- |
@@ -14,16 +14,16 @@ Fase 0 (fundaciones), en curso.
 | Base de datos multiorganización con Row-Level Security | Hecho y probado |
 | Registro de auditoría inmutable | Hecho y probado |
 | Roles y permisos (`@turnos/domain`) | Hecho y probado |
-| Servidor NestJS (`apps/api`) | Pendiente: necesita acceso a npm |
-| App Expo (`apps/mobile`) | Pendiente: necesita acceso a npm |
-| Autenticación | Pendiente: se monta con el servidor |
+| Servidor NestJS (`apps/api`), con `app.user_id` fijado en cada petición | Hecho y probado |
+| Autenticación con Better Auth: correo y contraseña (Argon2id) | Hecho y probado. Apple y Google: preparados, faltan sus credenciales |
+| App Expo (`apps/mobile`), se abre en Expo Go | Hecho: alta, inicio de sesión, organizaciones |
 
 ## Estructura
 
 ```
 apps/
-  api/          servidor NestJS (pendiente)
-  mobile/       app Expo para iOS, Android y web (pendiente)
+  api/          servidor NestJS (Better Auth, aislamiento por petición)
+  mobile/       app Expo para iOS, Android y web
 packages/
   db/           migraciones SQL, herramienta de migración y pruebas de aislamiento
   domain/       reglas de negocio puras, sin dependencias (roles y permisos)
@@ -51,14 +51,25 @@ Las pruebas usan por defecto el PostgreSQL de `docker-compose.yml`. Para usar ot
 
 Las pruebas crean una base de datos temporal, aplican las migraciones, comprueban el aislamiento entre organizaciones, los roles y la auditoría, y la borran al terminar.
 
-## Preparar una base de datos
+## Preparar el entorno de desarrollo
 
 ```bash
-cp .env.example .env   # y cambia las contraseñas
-set -a; . ./.env; set +a
-pnpm db:bootstrap      # crea los roles turnos_owner y turnos_app y la base de datos
+docker compose up -d --wait
+cp .env.example .env   # cambia contraseñas, BETTER_AUTH_SECRET y BETTER_AUTH_URL (IP de tu PC)
+pnpm db:bootstrap      # crea los roles turnos_owner, turnos_app y turnos_auth y la base de datos
 pnpm db:migrate        # aplica las migraciones pendientes
 ```
+
+Los dos comandos leen `.env` por sí mismos.
+
+## Arrancar
+
+```bash
+pnpm dev:api           # API en el puerto 3000
+pnpm dev:mobile        # app Expo: escanea el QR con el iPhone (Expo Go)
+```
+
+Detalles en `apps/api/README.md` y `apps/mobile/README.md`.
 
 ## Reglas de trabajo
 
