@@ -1,0 +1,16 @@
+{
+  "name": "@turnos/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./bootstrap": "./src/bootstrap.ts",
+    "./migrate": "./src/migrate.ts",
+    "./client": "./src/client.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

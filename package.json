@@ -1,0 +1,19 @@
+{
+  "name": "turnos",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"packages/*/test/**/*.test.ts\"",
+    "test:domain": "node --test \"packages/domain/test/**/*.test.ts\"",
+    "test:db": "node --test \"packages/db/test/**/*.test.ts\"",
+    "db:bootstrap": "node packages/db/src/cli.ts bootstrap",
+    "db:migrate": "node packages/db/src/cli.ts migrate"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^6.0.0"
+  }
+}

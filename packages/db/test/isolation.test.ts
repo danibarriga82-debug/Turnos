@@ -1,0 +1,225 @@
+// Pruebas contra un PostgreSQL real. Comprueban que:
+//  - ninguna organización ve ni modifica datos de otra;
+//  - los roles limitan quién cambia qué;
+//  - la auditoría registra cada cambio y no se puede alterar;
+//  - el sistema de migraciones es seguro de repetir.
+//
+// Variable: TEST_DATABASE_ADMIN_URL (superusuario, base `postgres`).
+// Por defecto, el PostgreSQL de docker-compose.yml.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { cpSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { APP_ROLE, OWNER_ROLE, bootstrap, dropDatabase } from '../src/bootstrap.ts';
+import { migrate } from '../src/migrate.ts';
+import { literal, sql, withCredentials } from '../src/client.ts';
+
+const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
+const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations', import.meta.url));
+const DB = `turnos_test_${process.pid}`;
+const OWNER_PASSWORD = 'owner-test-password';
+const APP_PASSWORD = 'app-test-password';
+
+const ownerUrl = withCredentials(ADMIN_URL, OWNER_ROLE, OWNER_PASSWORD, DB);
+const appUrl = withCredentials(ADMIN_URL, APP_ROLE, APP_PASSWORD, DB);
+
+/** Una fila por elemento, columnas separadas por tabulador (fácil de comparar). */
+async function lines(url: string, script: string): Promise<string[]> {
+  const rows = await sql(url, script);
+  return rows.map((row) => row.map((v) => v ?? '').join('\t'));
+}
+
+/** Ejecuta SQL como la API, en nombre de un usuario (o de nadie). */
+function as(userId: string | null, script: string): Promise<string[]> {
+  const context = userId ? `SET LOCAL app.user_id = ${literal(userId)};` : '';
+  return lines(appUrl, `BEGIN;\n${context}\n${script};\nCOMMIT;`);
+}
+
+/** Ejecuta SQL como propietario (salta RLS; solo para preparar y verificar). */
+function asOwner(script: string): Promise<string[]> {
+  return lines(ownerUrl, script);
+}
+
+const ana = randomUUID();   // crea la organización A
+const bruno = randomUUID(); // crea la organización B
+const carla = randomUUID(); // trabajadora del grupo 1 de A
+const dani = randomUUID();  // administrador del grupo 1 de A
+let orgA = '';
+let orgB = '';
+let group1 = '';
+let group2 = '';
+
+async function createUser(id: string, email: string, name: string): Promise<void> {
+  await as(id, `INSERT INTO users (id, email, display_name) VALUES (${literal(id)}, ${literal(email)}, ${literal(name)})`);
+}
+
+before(async () => {
+  await bootstrap({ adminUrl: ADMIN_URL, database: DB, ownerPassword: OWNER_PASSWORD, appPassword: APP_PASSWORD });
+  await migrate(ownerUrl, MIGRATIONS_DIR);
+
+  await createUser(ana, 'ana@example.com', 'Ana');
+  await createUser(bruno, 'bruno@example.com', 'Bruno');
+  await createUser(carla, 'carla@example.com', 'Carla');
+  await createUser(dani, 'dani@example.com', 'Dani');
+
+  orgA = (await as(ana, `SELECT app.create_organization('Organización A')`))[0] ?? '';
+  orgB = (await as(bruno, `SELECT app.create_organization('Organización B')`))[0] ?? '';
+
+  await as(ana, `INSERT INTO organization_memberships (organization_id, user_id, role) VALUES
+                   (${literal(orgA)}, ${literal(carla)}, 'member'),
+                   (${literal(orgA)}, ${literal(dani)}, 'member')`);
+  group1 = (await as(ana, `INSERT INTO groups (organization_id, name) VALUES (${literal(orgA)}, 'Grupo 1') RETURNING id`))[0] ?? '';
+  group2 = (await as(ana, `INSERT INTO groups (organization_id, name) VALUES (${literal(orgA)}, 'Grupo 2') RETURNING id`))[0] ?? '';
+  await as(ana, `INSERT INTO group_memberships (group_id, organization_id, user_id, role, access_mode) VALUES
+                   (${literal(group1)}, ${literal(orgA)}, ${literal(dani)}, 'admin', 'requests'),
+                   (${literal(group1)}, ${literal(orgA)}, ${literal(carla)}, 'worker', 'read_only')`);
+});
+
+after(async () => {
+  await dropDatabase(ADMIN_URL, DB);
+});
+
+describe('Aislamiento entre organizaciones', () => {
+  test('sin usuario identificado no se ve ninguna fila', async () => {
+    for (const table of ['users', 'organizations', 'organization_memberships', 'groups', 'group_memberships', 'audit_events']) {
+      assert.deepEqual(await as(null, `SELECT count(*) FROM ${table}`), ['0'], table);
+    }
+  });
+
+  test('cada persona solo ve las organizaciones de las que es miembro', async () => {
+    assert.deepEqual(await as(ana, 'SELECT id FROM organizations'), [orgA]);
+    assert.deepEqual(await as(bruno, 'SELECT id FROM organizations'), [orgB]);
+    assert.deepEqual(await as(bruno, 'SELECT count(*) FROM groups'), ['0']);
+    assert.deepEqual(await as(bruno, 'SELECT count(*) FROM group_memberships'), ['0']);
+  });
+
+  test('cada persona solo ve a quien comparte organización con ella', async () => {
+    assert.deepEqual(await as(bruno, 'SELECT email FROM users ORDER BY email'), ['bruno@example.com']);
+    assert.deepEqual(await as(ana, 'SELECT email FROM users ORDER BY email'),
+      ['ana@example.com', 'carla@example.com', 'dani@example.com']);
+  });
+
+  test('una consulta sin filtro por organización no devuelve datos ajenos', async () => {
+    // Simula un fallo de la API que olvida el WHERE.
+    const names = await as(bruno, 'SELECT name FROM organizations UNION ALL SELECT name FROM groups');
+    assert.deepEqual(names, ['Organización B']);
+  });
+
+  test('no se puede crear un grupo en otra organización', async () => {
+    await assert.rejects(as(bruno, `INSERT INTO groups (organization_id, name) VALUES (${literal(orgA)}, 'Intruso')`),
+      /row-level security/);
+  });
+
+  test('no se puede modificar ni borrar otra organización', async () => {
+    assert.deepEqual(await as(bruno, `UPDATE organizations SET name = 'Hackeada' WHERE id = ${literal(orgA)} RETURNING id`), []);
+    assert.deepEqual(await as(bruno, `DELETE FROM groups WHERE organization_id = ${literal(orgA)} RETURNING id`), []);
+    assert.deepEqual(await asOwner(`SELECT name FROM organizations WHERE id = ${literal(orgA)}`), ['Organización A']);
+    assert.deepEqual(await asOwner(`SELECT count(*) FROM groups WHERE organization_id = ${literal(orgA)}`), ['2']);
+  });
+
+  test('nadie entra en otra organización por su cuenta', async () => {
+    await assert.rejects(as(bruno, `INSERT INTO organization_memberships (organization_id, user_id, role)
+                                    VALUES (${literal(orgA)}, ${literal(bruno)}, 'org_admin')`),
+      /row-level security/);
+  });
+
+  test('una pertenencia a grupo debe ser de la misma organización que el grupo', async () => {
+    await assert.rejects(asOwner(`INSERT INTO group_memberships (group_id, organization_id, user_id, role)
+                                  VALUES (${literal(group1)}, ${literal(orgB)}, ${literal(bruno)}, 'worker')`),
+      /foreign key/);
+  });
+
+  test('un grupo nunca cambia de organización', async () => {
+    await assert.rejects(asOwner(`UPDATE groups SET organization_id = ${literal(orgB)} WHERE id = ${literal(group1)}`),
+      /No se puede cambiar la organización/);
+  });
+
+  test('crear una organización exige un usuario identificado', async () => {
+    await assert.rejects(as(null, `SELECT app.create_organization('Sin dueño')`), /usuario autenticado/);
+  });
+});
+
+describe('Roles dentro de la organización', () => {
+  test('quien crea la organización queda como administrador', async () => {
+    assert.deepEqual(await as(ana, `SELECT role FROM organization_memberships WHERE user_id = ${literal(ana)}`), ['org_admin']);
+  });
+
+  test('un trabajador no puede crear grupos ni cambiar su modalidad de acceso', async () => {
+    await assert.rejects(as(carla, `INSERT INTO groups (organization_id, name) VALUES (${literal(orgA)}, 'Mío')`),
+      /row-level security/);
+    assert.deepEqual(await as(carla, `UPDATE group_memberships SET access_mode = 'requests'
+                                      WHERE user_id = ${literal(carla)} RETURNING user_id`), []);
+  });
+
+  test('el administrador de grupo gestiona su grupo y no otros', async () => {
+    assert.deepEqual(await as(dani, `UPDATE group_memberships SET access_mode = 'requests'
+                                     WHERE group_id = ${literal(group1)} AND user_id = ${literal(carla)} RETURNING access_mode`),
+      ['requests']);
+    await assert.rejects(as(dani, `INSERT INTO group_memberships (group_id, organization_id, user_id, role)
+                                   VALUES (${literal(group2)}, ${literal(orgA)}, ${literal(carla)}, 'worker')`),
+      /row-level security/);
+  });
+
+  test('un trabajador puede pertenecer a varios grupos (decisión A1)', async () => {
+    await as(ana, `INSERT INTO group_memberships (group_id, organization_id, user_id, role)
+                   VALUES (${literal(group2)}, ${literal(orgA)}, ${literal(carla)}, 'worker')`);
+    assert.deepEqual(await as(carla, `SELECT count(*) FROM group_memberships WHERE user_id = ${literal(carla)}`), ['2']);
+  });
+
+  test('un grupo puede tener varios administradores (decisión A2)', async () => {
+    await as(ana, `UPDATE group_memberships SET role = 'admin'
+                   WHERE group_id = ${literal(group2)} AND user_id = ${literal(carla)}`);
+    await as(ana, `INSERT INTO group_memberships (group_id, organization_id, user_id, role)
+                   VALUES (${literal(group2)}, ${literal(orgA)}, ${literal(dani)}, 'admin')`);
+    assert.deepEqual(await as(ana, `SELECT count(*) FROM group_memberships WHERE group_id = ${literal(group2)} AND role = 'admin'`), ['2']);
+  });
+});
+
+describe('Auditoría', () => {
+  test('registra quién hizo cada cambio', async () => {
+    const rows = await asOwner(`SELECT action, actor_user_id FROM audit_events
+                                WHERE entity_type = 'organizations' AND entity_id = ${literal(orgA)}`);
+    assert.deepEqual(rows, [`insert\t${ana}`]);
+
+    const change = await asOwner(`SELECT before ->> 'access_mode', after ->> 'access_mode', actor_user_id FROM audit_events
+                                  WHERE entity_type = 'group_memberships' AND action = 'update'
+                                    AND entity_id = ${literal(`${group1}:${carla}`)}`);
+    assert.deepEqual(change, [`read_only\trequests\t${dani}`]);
+  });
+
+  test('solo el administrador de la organización la consulta', async () => {
+    assert.ok(Number((await as(ana, 'SELECT count(*) FROM audit_events'))[0]) > 0);
+    assert.deepEqual(await as(carla, 'SELECT count(*) FROM audit_events'), ['0']);
+    assert.deepEqual(await as(bruno, `SELECT count(*) FROM audit_events WHERE organization_id = ${literal(orgA)}`), ['0']);
+  });
+
+  test('no se puede modificar ni borrar, ni siquiera el propietario', async () => {
+    await assert.rejects(as(ana, 'DELETE FROM audit_events'), /permission denied/);
+    await assert.rejects(asOwner('DELETE FROM audit_events'), /solo inserción/);
+    await assert.rejects(asOwner(`UPDATE audit_events SET action = 'delete'`), /solo inserción/);
+    await assert.rejects(asOwner('TRUNCATE audit_events'), /solo inserción/);
+  });
+});
+
+describe('Migraciones', () => {
+  test('repetirlas no aplica nada dos veces', async () => {
+    const result = await migrate(ownerUrl, MIGRATIONS_DIR);
+    assert.deepEqual(result.applied, []);
+    assert.equal(result.skipped.length, 3);
+  });
+
+  test('detecta una migración ya aplicada que se ha editado', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'turnos-migr-'));
+    try {
+      cpSync(MIGRATIONS_DIR, dir, { recursive: true });
+      const file = join(dir, '0001_core.sql');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}\n-- editada`);
+      await assert.rejects(migrate(ownerUrl, dir), /ha cambiado/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

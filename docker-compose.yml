@@ -1,0 +1,20 @@
+# PostgreSQL 16 para desarrollo y pruebas locales.
+# Arrancar: docker compose up -d     Parar: docker compose down
+services:
+  postgres:
+    image: postgres:16
+    container_name: turnos-postgres
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - turnos-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  turnos-pgdata:

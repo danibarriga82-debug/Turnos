@@ -1,0 +1,5 @@
+# Saltos de línea LF en todos los sistemas. Importante para las migraciones:
+# su suma de comprobación cambiaría si Windows las convirtiera a CRLF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
