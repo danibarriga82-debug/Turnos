@@ -10,7 +10,7 @@ Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones 
 
 | Pieza | Estado |
 | --- | --- |
-| Monorepo, TypeScript estricto, CI | Hecho (CI pendiente de su primera ejecución en GitHub) |
+| Monorepo, TypeScript estricto, CI | Hecho; el CI de GitHub pasa |
 | Base de datos multiorganización con Row-Level Security | Hecho y probado |
 | Registro de auditoría inmutable | Hecho y probado |
 | Roles y permisos (`@turnos/domain`) | Hecho y probado |
