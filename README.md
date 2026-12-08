@@ -6,7 +6,7 @@ Documento de análisis y arquitectura: https://claude.ai/artifact/78epxY8tLrpUCA
 
 ## Estado
 
-Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones a grupos hechas; falta invitar por correo.
+Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones a grupos y recuperar la contraseña hechas; falta configurar la cuenta de Gmail de la app.
 
 | Pieza | Estado |
 | --- | --- |
@@ -17,8 +17,8 @@ Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones 
 | Servidor NestJS (`apps/api`), con `app.user_id` fijado en cada petición | Hecho y probado |
 | Autenticación con Better Auth: correo y contraseña (Argon2id) | Hecho y probado. Apple y Google: preparados, faltan sus credenciales |
 | App Expo (`apps/mobile`), se abre en Expo Go | Hecho: alta, inicio de sesión, organizaciones, grupos |
-| Invitaciones a grupos por enlace y QR, con aprobación (decisiones I1 a I8) | Hecho y probado |
-| Invitaciones por correo | Pendiente: hace falta un servicio de envío de correo |
+| Invitaciones a grupos por enlace y QR, con aprobación (decisiones I1 a I12) | Hecho y probado |
+| Recuperar la contraseña con un código por correo (S4) | Hecho y probado. Falta la cuenta de Gmail (ver `.env.example`); sin ella, en desarrollo el código sale en la consola de la API |
 
 ## Estructura
 

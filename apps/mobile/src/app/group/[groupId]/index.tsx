@@ -36,9 +36,9 @@ export default function GroupScreen() {
               <Text style={styles.buttonText}>Solicitudes para entrar</Text>
             </Pressable>
           )}
-          {group.permissions.grantInvite && (
+          {group.permissions.viewMembers && (
             <Pressable style={styles.button} onPress={() => go('members')}>
-              <Text style={styles.buttonText}>Miembros y permiso de invitar</Text>
+              <Text style={styles.buttonText}>{group.permissions.grantInvite ? 'Miembros y permisos' : 'Miembros del grupo'}</Text>
             </Pressable>
           )}
           <Text style={styles.hint}>El cuadrante del grupo llegará en la fase 2.</Text>

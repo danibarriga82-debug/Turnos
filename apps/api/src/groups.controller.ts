@@ -9,8 +9,10 @@ import { ZodPipe } from './validation.js';
 
 const CanInviteInput = z.object({ canInvite: z.boolean() });
 type CanInviteInput = z.infer<typeof CanInviteInput>;
+const SettingsInput = z.object({ membersVisibleToWorkers: z.boolean() });
+type SettingsInput = z.infer<typeof SettingsInput>;
 
-/** Grupos: enlace de invitación, solicitudes para entrar y permiso de invitar (decisiones I1 a I8). */
+/** Grupos: enlace de invitación, solicitudes para entrar y permiso de invitar, lista de miembros y configuración (decisiones I1 a I12). */
 @Controller('groups/:groupId')
 export class GroupsController {
   constructor(private readonly db: DbService, private readonly access: AccessService) {}
@@ -25,20 +27,32 @@ export class GroupsController {
       name: group.name,
       organizationId: group.organizationId,
       myRole: actor.membership?.active ? actor.membership.role : null,
+      settings: { membersVisibleToWorkers: group.settings.membersVisibleToWorkers },
       permissions: {
-        invite: this.access.can(actor, 'member.invite'),
-        revokeInvitation: this.access.can(actor, 'invitation.revoke'),
-        resolveJoinRequests: this.access.can(actor, 'member.add'),
-        grantInvite: this.access.can(actor, 'invitation.grant'),
+        invite: this.access.can(group, 'member.invite'),
+        revokeInvitation: this.access.can(group, 'invitation.revoke'),
+        resolveJoinRequests: this.access.can(group, 'member.add'),
+        grantInvite: this.access.can(group, 'invitation.grant'),
+        viewMembers: this.access.can(group, 'member.view_list'),
+        configure: this.access.can(group, 'group.configure'),
       },
     };
+  }
+
+  /** Configuración del grupo: de momento, si los trabajadores ven la lista de miembros (I9). */
+  @Patch('settings')
+  async updateSettings(@Param('groupId', ParseUUIDPipe) groupId: string, @Body(new ZodPipe(SettingsInput)) body: SettingsInput) {
+    const group = await this.access.group(groupId);
+    this.access.require(group, 'group.configure', 'Solo un administrador cambia la configuración del grupo');
+    await this.db.query('UPDATE groups SET members_visible_to_workers = $2 WHERE id = $1', [groupId, body.membersVisibleToWorkers]);
+    return { membersVisibleToWorkers: body.membersVisibleToWorkers };
   }
 
   /** Enlace activo del grupo; si no hay ninguno, lo crea (I5). */
   @Get('invitation')
   async invitation(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
-    this.access.require(group.actor, 'member.invite', 'No tienes permiso para invitar a este grupo');
+    this.access.require(group, 'member.invite', 'No tienes permiso para invitar a este grupo');
     await this.db.query(
       `INSERT INTO group_invitations (organization_id, group_id, token, created_by)
        VALUES ($1, $2, $3, app.current_user_id())
@@ -54,7 +68,7 @@ export class GroupsController {
   @HttpCode(200)
   async revoke(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
-    this.access.require(group.actor, 'invitation.revoke', 'Solo un administrador desactiva el enlace');
+    this.access.require(group, 'invitation.revoke', 'Solo un administrador desactiva el enlace');
     const rows = await this.db.query(
       `UPDATE group_invitations SET revoked_at = now(), revoked_by = app.current_user_id()
         WHERE group_id = $1 AND revoked_at IS NULL RETURNING id`, [groupId]);
@@ -65,7 +79,7 @@ export class GroupsController {
   @Get('join-requests')
   async joinRequests(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
-    this.access.require(group.actor, 'member.add', 'Solo un administrador gestiona las solicitudes');
+    this.access.require(group, 'member.add', 'Solo un administrador gestiona las solicitudes');
     return this.db.query(
       `SELECT id, user_id AS "userId", display_name AS name, email, created_at AS "createdAt"
          FROM app.pending_join_requests($1)`, [groupId]);
@@ -85,23 +99,28 @@ export class GroupsController {
 
   private async resolve(groupId: string, requestId: string, approve: boolean) {
     const group = await this.access.group(groupId);
-    this.access.require(group.actor, 'member.add', 'Solo un administrador gestiona las solicitudes');
+    this.access.require(group, 'member.add', 'Solo un administrador gestiona las solicitudes');
     const [inGroup] = await this.db.query('SELECT 1 FROM group_join_requests WHERE id = $1 AND group_id = $2', [requestId, groupId]);
     if (!inGroup) throw new NotFoundException('Solicitud no encontrada');
     await this.db.query('SELECT app.resolve_join_request($1, $2)', [requestId, approve]);
     return { status: approve ? 'approved' : 'rejected' };
   }
 
-  /** Miembros activos, para dar o quitar el permiso de invitar (I8). */
+  /**
+   * Miembros activos (I9). Todos ven nombre y papel; los administradores
+   * ven además el correo y el permiso de invitar, para gestionarlo (I8).
+   */
   @Get('members')
   async members(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
-    this.access.require(group.actor, 'invitation.grant');
-    return this.db.query(
+    this.access.require(group, 'member.view_list', 'El administrador ha ocultado la lista de miembros');
+    const rows = await this.db.query<{ id: string; name: string; email: string; role: string; accessMode: string; canInvite: boolean }>(
       `SELECT u.id, u.display_name AS name, u.email, gm.role, gm.access_mode AS "accessMode", gm.can_invite AS "canInvite"
          FROM group_memberships gm JOIN users u ON u.id = gm.user_id
         WHERE gm.group_id = $1 AND gm.left_at IS NULL
         ORDER BY u.display_name`, [groupId]);
+    if (this.access.can(group, 'invitation.grant')) return rows;
+    return rows.map(({ id, name, role }) => ({ id, name, role }));
   }
 
   @Patch('members/:userId')
@@ -111,7 +130,7 @@ export class GroupsController {
     @Body(new ZodPipe(CanInviteInput)) body: CanInviteInput,
   ) {
     const group = await this.access.group(groupId);
-    this.access.require(group.actor, 'invitation.grant', 'Solo un administrador da el permiso de invitar');
+    this.access.require(group, 'invitation.grant', 'Solo un administrador da el permiso de invitar');
     const [row] = await this.db.query<{ canInvite: boolean }>(
       `UPDATE group_memberships SET can_invite = $3
         WHERE group_id = $1 AND user_id = $2 AND left_at IS NULL

@@ -12,14 +12,20 @@ export interface Group {
   name: string;
   organizationId: string;
   myRole: GroupRole | null;
-  permissions: { invite: boolean; revokeInvitation: boolean; resolveJoinRequests: boolean; grantInvite: boolean };
+  settings: GroupSettings;
+  permissions: {
+    invite: boolean; revokeInvitation: boolean; resolveJoinRequests: boolean; grantInvite: boolean;
+    viewMembers: boolean; configure: boolean;
+  };
 }
+export interface GroupSettings { membersVisibleToWorkers: boolean }
 export interface Invitation { token: string; createdAt: string }
 export interface InvitationPreview {
   groupId: string; groupName: string; organizationName: string; alreadyMember: boolean; requestPending: boolean;
 }
 export interface JoinRequest { id: string; userId: string; name: string; email: string; createdAt: string }
-export interface Member { id: string; name: string; email: string; role: GroupRole; accessMode: string; canInvite: boolean }
+/** Correo, modalidad y permiso de invitar solo llegan a los administradores. */
+export interface Member { id: string; name: string; role: GroupRole; email?: string; accessMode?: string; canInvite?: boolean }
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -61,6 +67,8 @@ export const api = {
   joinRequests: (groupId: string) => request<JoinRequest[]>('GET', `/groups/${groupId}/join-requests`),
   resolveJoinRequest: (groupId: string, requestId: string, approve: boolean) =>
     request<{ status: string }>('POST', `/groups/${groupId}/join-requests/${requestId}/${approve ? 'approve' : 'reject'}`),
+  updateGroupSettings: (groupId: string, settings: GroupSettings) =>
+    request<GroupSettings>('PATCH', `/groups/${groupId}/settings`, settings),
   members: (groupId: string) => request<Member[]>('GET', `/groups/${groupId}/members`),
   setCanInvite: (groupId: string, userId: string, canInvite: boolean) =>
     request<{ canInvite: boolean }>('PATCH', `/groups/${groupId}/members/${userId}`, { canInvite }),

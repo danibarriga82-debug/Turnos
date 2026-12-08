@@ -17,7 +17,7 @@ La API escucha en el puerto 3000 de todas las interfaces de red, para que el mó
 | Ruta | Sesión | Qué hace |
 | --- | --- | --- |
 | `GET /health` | No | Comprueba que la API responde |
-| `/api/auth/*` | — | Better Auth: alta (`sign-up/email`), inicio (`sign-in/email`) y cierre de sesión (`sign-out`), sesión actual (`get-session`) |
+| `/api/auth/*` | — | Better Auth: alta (`sign-up/email`), inicio (`sign-in/email`) y cierre de sesión (`sign-out`), sesión actual (`get-session`). Recuperar la contraseña (S4): `email-otp/request-password-reset` `{ email }` envía el código y `email-otp/reset-password` `{ email, otp, password }` la cambia |
 | `GET /me` | Sí | Persona y organizaciones a las que pertenece |
 | `GET /organizations` | Sí | Organizaciones propias y el papel en cada una |
 | `POST /organizations` | Sí | Crea una organización; quien la crea queda como administrador (A3) |
@@ -28,7 +28,8 @@ La API escucha en el puerto 3000 de todas las interfaces de red, para que el mó
 | `POST /groups/:id/invitation/revoke` | Sí | Desactiva el enlace; solo administradores |
 | `GET /groups/:id/join-requests` | Sí | Solicitudes pendientes para entrar; solo administradores |
 | `POST /groups/:id/join-requests/:requestId/approve` · `/reject` | Sí | Aprueba o rechaza; solo administradores |
-| `GET /groups/:id/members` | Sí | Miembros activos; solo administradores |
+| `GET /groups/:id/members` | Sí | Miembros activos (I9): nombre y papel para todos; correo y permiso de invitar solo para administradores. Si el administrador la oculta, solo la ven ellos |
+| `PATCH /groups/:id/settings` | Sí | `{ "membersVisibleToWorkers": false }` oculta la lista de miembros a los trabajadores; solo administradores |
 | `PATCH /groups/:id/members/:userId` | Sí | `{ "canInvite": true }` da o quita el permiso de invitar; solo administradores |
 | `GET /invitations/:codigo` | Sí | A qué grupo lleva un enlace |
 | `POST /invitations/:codigo/join` | Sí | Pide entrar; queda pendiente de aprobación |

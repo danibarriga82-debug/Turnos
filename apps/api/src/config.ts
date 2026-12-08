@@ -13,6 +13,17 @@ export interface ApiConfig {
   trustedOrigins: string[];
   google?: { clientId: string; clientSecret: string };
   apple?: { clientId: string; clientSecret: string; appBundleIdentifier?: string };
+  /** Envío de correo (códigos para recuperar la contraseña). Sin él, en desarrollo se escriben en la consola. */
+  smtp?: SmtpConfig;
+}
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  /** Remitente, p. ej. "Turnos <turnos.app@gmail.com>". */
+  from: string;
 }
 
 export const API_CONFIG = Symbol('API_CONFIG');
@@ -35,6 +46,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     authBaseUrl: required('BETTER_AUTH_URL'),
     trustedOrigins: (env.TRUSTED_ORIGINS ?? 'turnos://').split(',').map((o) => o.trim()).filter(Boolean),
   };
+
+  if (env.SMTP_USER) {
+    config.smtp = {
+      host: env.SMTP_HOST || 'smtp.gmail.com',
+      port: Number(env.SMTP_PORT || 465),
+      user: env.SMTP_USER,
+      password: required('SMTP_PASSWORD'),
+      from: env.MAIL_FROM || `Turnos <${env.SMTP_USER}>`,
+    };
+  } else if (env.NODE_ENV === 'production') {
+    throw new Error('En producción hace falta configurar el correo (SMTP_USER y SMTP_PASSWORD)');
+  }
 
   // Apple y Google solo se activan si están configurados.
   if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {

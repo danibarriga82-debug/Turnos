@@ -8,6 +8,7 @@ import { AccessService } from './access.js';
 import { HealthController, MeController, OrganizationsController } from './controllers.js';
 import { GroupsController } from './groups.controller.js';
 import { InvitationsController } from './invitations.controller.js';
+import { MAILER, createConsoleMailer, createSmtpMailer, type Mailer } from './mail.js';
 import { APP_POOL, DbService } from './db/db.service.js';
 import { PgExceptionFilter } from './db/pg-exception.filter.js';
 import { UserContextInterceptor } from './db/user-context.interceptor.js';
@@ -21,7 +22,8 @@ export class AppModule implements OnApplicationShutdown {
     @Inject(AUTH_POOL) private readonly authPool: pg.Pool,
   ) {}
 
-  static forRoot(config: ApiConfig): DynamicModule {
+  /** `mailer` permite a las pruebas leer los correos en lugar de enviarlos. */
+  static forRoot(config: ApiConfig, mailer?: Mailer): DynamicModule {
     return {
       module: AppModule,
       controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController],
@@ -30,7 +32,14 @@ export class AppModule implements OnApplicationShutdown {
         // Dos conexiones separadas, con roles distintos (ADR 0002 y 0004).
         { provide: APP_POOL, useFactory: () => new pg.Pool({ connectionString: config.databaseAppUrl }) },
         { provide: AUTH_POOL, useFactory: () => new pg.Pool({ connectionString: config.databaseAuthUrl }) },
-        { provide: AUTH, inject: [AUTH_POOL], useFactory: (pool: pg.Pool) => createAuth(config, pool) },
+        {
+          provide: MAILER,
+          useValue: mailer ?? (config.smtp ? createSmtpMailer(config.smtp) : createConsoleMailer()),
+        },
+        {
+          provide: AUTH, inject: [AUTH_POOL, MAILER],
+          useFactory: (pool: pg.Pool, m: Mailer) => createAuth(config, pool, m),
+        },
         DbService,
         AccessService,
         // Orden en cada petición: AuthGuard (¿quién es?) → UserContextInterceptor (transacción con app.user_id).

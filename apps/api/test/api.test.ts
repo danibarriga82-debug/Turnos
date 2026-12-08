@@ -13,6 +13,7 @@ import { migrate } from '@turnos/db/migrate';
 import { createApp } from '../src/app.js';
 import type { ApiConfig } from '../src/config.js';
 import { DbService } from '../src/db/db.service.js';
+import type { Mail } from '../src/mail.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5433/postgres';
 const DB = `turnos_api_test_${process.pid}`;
@@ -21,6 +22,8 @@ const PASSWORDS = { owner: 'owner-test', app: 'app-test', auth: 'auth-test' };
 const ownerUrl = withCredentials(ADMIN_URL, OWNER_ROLE, PASSWORDS.owner, DB);
 
 let app: NestExpressApplication;
+/** Correos que la API habría enviado. */
+const outbox: Mail[] = [];
 let base = '';
 const ORIGIN = 'http://localhost:3000';
 
@@ -34,7 +37,8 @@ async function call(method: string, path: string, opts: { cookie?: string; body?
   });
   const text = await res.text();
   const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-  return { status: res.status, body: text ? JSON.parse(text) : null, cookie };
+  const json = res.headers.get('content-type')?.includes('application/json');
+  return { status: res.status, body: text && json ? JSON.parse(text) : text || null, cookie };
 }
 
 async function signUp(email: string, name: string): Promise<string> {
@@ -59,7 +63,7 @@ before(async () => {
     authBaseUrl: ORIGIN,
     trustedOrigins: ['turnos://'],
   };
-  app = await createApp(config, { logger: false });
+  app = await createApp(config, { logger: false, mailer: { send: async (mail) => { outbox.push(mail); } } });
   await app.listen(0, '127.0.0.1');
   base = await app.getUrl();
   base = base.replace('[::1]', '127.0.0.1');
@@ -168,7 +172,9 @@ describe('Invitaciones (fase 1)', () => {
 
   test('sin permiso de invitar no se obtiene el enlace', async () => {
     const group = await call('GET', `/groups/${groupId}`, { cookie: bruno });
-    assert.deepEqual(group.body.permissions, { invite: false, revokeInvitation: false, resolveJoinRequests: false, grantInvite: false });
+    assert.deepEqual(group.body.permissions, {
+      invite: false, revokeInvitation: false, resolveJoinRequests: false, grantInvite: false, viewMembers: false, configure: false,
+    });
     assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: bruno })).status, 403);
   });
 
@@ -215,7 +221,7 @@ describe('Invitaciones (fase 1)', () => {
     assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: carmen })).body.token, token);
     assert.equal((await call('POST', `/groups/${groupId}/invitation/revoke`, { cookie: carmen })).status, 403);
     assert.equal((await call('GET', `/groups/${groupId}/join-requests`, { cookie: carmen })).status, 403);
-    assert.equal((await call('GET', `/groups/${groupId}/members`, { cookie: carmen })).status, 403);
+    assert.equal((await call('PATCH', `/groups/${groupId}/members/${carmenId}`, { cookie: carmen, body: { canInvite: false } })).status, 403);
   });
 
   test('el administrador desactiva el enlace; el antiguo deja de valer y el siguiente es nuevo (I6)', async () => {
@@ -230,5 +236,117 @@ describe('Invitaciones (fase 1)', () => {
   test('un código mal formado no existe', async () => {
     assert.equal((await call('GET', '/invitations/no-vale', { cookie: carmen })).status, 404);
     assert.equal((await call('GET', `/invitations/${'x'.repeat(30)}`)).status, 401, 'sin sesión no se consulta');
+  });
+});
+
+describe('Lista de miembros (I9)', () => {
+  // En este punto: Ana administra la organización (sin ser miembro del Grupo 1); Carmen es trabajadora del grupo; Bruno es de la organización pero no del grupo.
+  let carmen = '';
+  let groupId = '';
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body[0].id;
+  });
+
+  test('por defecto un trabajador ve quién está en el grupo, sin correos ni permisos', async () => {
+    const group = await call('GET', `/groups/${groupId}`, { cookie: carmen });
+    assert.deepEqual(group.body.settings, { membersVisibleToWorkers: true });
+    assert.equal(group.body.permissions.viewMembers, true);
+    const list = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.map((m: { name: string; role: string }) => [m.name, m.role]), [['Carmen', 'worker']], 'Ana administra la organización, no es miembro del grupo');
+    assert.deepEqual(Object.keys(list.body[0]).sort(), ['id', 'name', 'role']);
+  });
+
+  test('quien no está en el grupo no la ve', async () => {
+    assert.equal((await call('GET', `/groups/${groupId}/members`, { cookie: bruno })).status, 403);
+  });
+
+  test('un trabajador no puede ocultarla', async () => {
+    const res = await call('PATCH', `/groups/${groupId}/settings`, { cookie: carmen, body: { membersVisibleToWorkers: false } });
+    assert.equal(res.status, 403);
+  });
+
+  test('si el administrador la oculta, solo la ven los administradores; y puede volver a mostrarla', async () => {
+    const hidden = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { membersVisibleToWorkers: false } });
+    assert.deepEqual(hidden.body, { membersVisibleToWorkers: false });
+    const denied = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.message, 'El administrador ha ocultado la lista de miembros');
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.permissions.viewMembers, false);
+    const forAdmin = await call('GET', `/groups/${groupId}/members`, { cookie: ana });
+    assert.equal(forAdmin.status, 200);
+    assert.ok(forAdmin.body.every((m: { email?: string }) => m.email), 'el administrador ve los correos');
+
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { membersVisibleToWorkers: true } });
+    assert.equal((await call('GET', `/groups/${groupId}/members`, { cookie: carmen })).status, 200);
+  });
+
+  test('un valor que no es sí o no se rechaza', async () => {
+    const res = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { membersVisibleToWorkers: 'quizá' } });
+    assert.equal(res.status, 400);
+  });
+});
+
+describe('Recuperar la contraseña (S4)', () => {
+  const email = 'diego@example.com';
+  let diego = '';
+  const lastCode = () => {
+    const mail = outbox.at(-1);
+    assert.ok(mail, 'se ha enviado un correo');
+    const code = mail.text.match(/(?<![0-9])([0-9]{6})(?![0-9])/)?.[1];
+    assert.ok(code, 'el correo lleva un código de 6 cifras');
+    return { to: mail.to, code };
+  };
+  const reset = (otp: string, password: string) =>
+    call('POST', '/api/auth/email-otp/reset-password', { body: { email, otp, password } });
+  const signIn = (password: string) => call('POST', '/api/auth/sign-in/email', { body: { email, password } });
+
+  before(async () => {
+    diego = await signUp(email, 'Diego');
+  });
+
+  test('pedir el código envía un correo con 6 cifras', async () => {
+    const res = await call('POST', '/api/auth/email-otp/request-password-reset', { body: { email } });
+    assert.equal(res.status, 200);
+    assert.equal(lastCode().to, email);
+  });
+
+  test('con un correo que no existe responde igual, pero no envía nada (no revela quién tiene cuenta)', async () => {
+    const before = outbox.length;
+    const res = await call('POST', '/api/auth/email-otp/request-password-reset', { body: { email: 'nadie@example.com' } });
+    assert.equal(res.status, 200);
+    assert.equal(outbox.length, before);
+  });
+
+  test('con un código equivocado no cambia', async () => {
+    const { code } = lastCode();
+    const wrong = code === '000000' ? '111111' : '000000';
+    assert.equal((await reset(wrong, 'contraseña-nueva-1')).status, 400);
+    assert.equal((await signIn('contraseña-de-prueba')).status, 200);
+  });
+
+  test('con el código correcto cambia, y se cierran las sesiones abiertas', async () => {
+    const { code } = lastCode();
+    assert.equal((await reset(code, 'contraseña-nueva-1')).status, 200);
+    assert.equal((await signIn('contraseña-de-prueba')).status, 401, 'la contraseña antigua ya no vale');
+    assert.equal((await signIn('contraseña-nueva-1')).status, 200);
+    assert.equal((await call('GET', '/me', { cookie: diego })).status, 401, 'la sesión de antes se ha cerrado');
+  });
+
+  test('cada código sirve una sola vez', async () => {
+    const { code } = lastCode();
+    assert.equal((await reset(code, 'contraseña-nueva-2')).status, 400);
+  });
+
+  test('la nueva contraseña cumple las mismas reglas (S2)', async () => {
+    await call('POST', '/api/auth/email-otp/request-password-reset', { body: { email } });
+    assert.equal((await reset(lastCode().code, 'corta')).status, 400);
+  });
+
+  test('no se puede iniciar sesión solo con un código', async () => {
+    assert.equal((await call('POST', '/api/auth/email-otp/send-verification-otp', { body: { email, type: 'sign-in' } })).status, 404);
+    assert.equal((await call('POST', '/api/auth/sign-in/email-otp', { body: { email, otp: '123456' } })).status, 404);
   });
 });

@@ -10,8 +10,9 @@ App Expo (SDK 58, React Native) para iOS, Android y, más adelante, el panel web
 | Un grupo y las acciones que te permite | `src/app/group/[groupId]/index.tsx` |
 | Invitar: QR, enlace para compartir, desactivar | `src/app/group/[groupId]/invite.tsx` |
 | Solicitudes para entrar (aprobar o rechazar) | `src/app/group/[groupId]/requests.tsx` |
-| Miembros y permiso de invitar | `src/app/group/[groupId]/members.tsx` |
+| Miembros (visible para todos salvo que el administrador la oculte) y permiso de invitar | `src/app/group/[groupId]/members.tsx` |
 | Unirse con un enlace o un código | `src/app/unirse.tsx` |
+| ¿Has olvidado la contraseña? (código por correo) | `src/app/recuperar.tsx` |
 
 ## Abrirla en el iPhone con Expo Go
 

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { authClient } from './auth-client';
@@ -12,6 +13,7 @@ export function SignInForm({ intro }: { intro?: string }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
 
   async function submit() {
     setBusy(true);
@@ -54,6 +56,12 @@ export function SignInForm({ intro }: { intro?: string }) {
           {mode === 'signIn' ? '¿No tienes cuenta? Créala' : '¿Ya tienes cuenta? Inicia sesión'}
         </Text>
       </Pressable>
+
+      {mode === 'signIn' && (
+        <Pressable onPress={() => router.push('/recuperar')}>
+          <Text style={styles.link}>¿Has olvidado la contraseña?</Text>
+        </Pressable>
+      )}
 
       <Text style={styles.hint}>Servidor: {API_URL}</Text>
     </View>

@@ -37,6 +37,7 @@ export const GROUP_ADMIN_ACTIONS = [
   'calendar.view_collective',
   'invitation.revoke', // desactivar el enlace del grupo (decisión I6)
   'invitation.grant',  // dar o quitar el permiso de invitar (decisión I8)
+  'member.view_list',  // ver quién está en el grupo (decisión I9)
 ] as const;
 // Aprobar o rechazar a quien pide entrar es 'member.add' (decisión I7).
 
@@ -53,6 +54,7 @@ export const CONDITIONAL_ACTIONS = [
   'calendar.view_collective', // si el administrador lo permite
   'request.create',           // solo en modalidad "con solicitudes"
   'member.invite',            // administradores, o quien tenga el permiso de invitar (decisión I1)
+  'member.view_list',         // trabajadores, salvo que el administrador lo oculte (decisión I9)
 ] as const;
 
 export type Action =
@@ -81,6 +83,8 @@ export interface Actor {
 export interface GroupSettings {
   /** El administrador decide si los trabajadores ven el calendario colectivo. */
   collectiveCalendarVisibleToWorkers: boolean;
+  /** Los trabajadores ven la lista de miembros del grupo (decisión I9; por defecto, sí). */
+  membersVisibleToWorkers: boolean;
 }
 
 const has = (list: readonly string[], action: string): boolean => list.includes(action);
@@ -108,5 +112,6 @@ export function can(actor: Actor, action: Action, settings: GroupSettings): bool
   if (action === 'calendar.view_collective') return settings.collectiveCalendarVisibleToWorkers;
   if (action === 'request.create') return member.accessMode === 'requests';
   if (action === 'member.invite') return member.canInvite;
+  if (action === 'member.view_list') return settings.membersVisibleToWorkers;
   return false;
 }

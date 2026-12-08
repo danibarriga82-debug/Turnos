@@ -5,10 +5,14 @@ import { toNodeHandler } from 'better-auth/node';
 import { AppModule } from './app.module.js';
 import { AUTH, type Auth } from './auth/auth.js';
 import type { ApiConfig } from './config.js';
+import type { Mailer } from './mail.js';
 
 /** Crea la aplicación sin arrancarla (la usan main.ts y las pruebas). */
-export async function createApp(config: ApiConfig, options: { logger?: false } = {}): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), options);
+export async function createApp(
+  config: ApiConfig, options: { logger?: false; mailer?: Mailer } = {},
+): Promise<NestExpressApplication> {
+  const { mailer, ...nestOptions } = options;
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config, mailer), nestOptions);
 
   // Better Auth atiende /api/auth/* (alta, inicio y cierre de sesión...).
   // Se registra antes de que Nest añada su lector de JSON, porque Better Auth

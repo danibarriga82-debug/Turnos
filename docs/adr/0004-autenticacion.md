@@ -31,6 +31,13 @@ Better Auth se conecta con `turnos_auth`:
 3. El controlador consulta con `DbService.query`, que falla si se llama fuera de esa transacción.
 4. Los permisos por rol se comprueban con `@turnos/domain` (por ejemplo, crear grupos).
 
+## Recuperar la contraseña (decisión S4)
+
+- Plugin `emailOTP` de Better Auth: la persona pide un código de 6 cifras, le llega por correo y lo escribe en la app junto con la nueva contraseña. Un código, y no un enlace, porque abrir la app desde un enlace del correo necesita un dominio propio (enlaces universales).
+- El plugin trae también iniciar sesión y verificar el correo con código. No los usamos (S1): sus rutas están desactivadas con `disabledPaths`, y hay una prueba que lo comprueba.
+- El código se guarda cifrado (hash) en `auth_verifications`, caduca a los 10 minutos y admite 3 intentos. Al cambiar la contraseña se cierran todas las sesiones.
+- El correo se envía por SMTP con nodemailer, desde una cuenta de Gmail con contraseña de aplicación (`SMTP_*` en `.env`). Sin `SMTP_USER`, en desarrollo el correo se escribe en la consola de la API; en producción la API no arranca sin él. Cambiar Gmail por un servicio profesional solo cambia esas variables.
+
 ## Alternativas descartadas
 
 - Proveedor gestionado (Clerk, Auth0, Supabase Auth): menos código, pero coste por usuario activo y datos personales en un tercero.

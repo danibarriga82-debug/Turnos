@@ -9,8 +9,8 @@ import {
   type GroupSettings,
 } from '../src/index.ts';
 
-const visible: GroupSettings = { collectiveCalendarVisibleToWorkers: true };
-const hidden: GroupSettings = { collectiveCalendarVisibleToWorkers: false };
+const visible: GroupSettings = { collectiveCalendarVisibleToWorkers: true, membersVisibleToWorkers: true };
+const hidden: GroupSettings = { collectiveCalendarVisibleToWorkers: false, membersVisibleToWorkers: true };
 
 const outsider: Actor = { organizationRole: null, membership: null };
 const orgAdmin: Actor = { organizationRole: 'org_admin', membership: null };
@@ -53,7 +53,8 @@ describe('Permisos', () => {
   test('un trabajador consulta lo suyo y no administra', () => {
     for (const action of SELF_ACTIONS) assert.equal(can(readOnlyWorker, action, hidden), true, action);
     for (const action of GROUP_ADMIN_ACTIONS) {
-      if (action === 'calendar.view_collective') continue;
+      // Dependen de la configuración del grupo: se prueban aparte.
+      if (action === 'calendar.view_collective' || action === 'member.view_list') continue;
       assert.equal(can(readOnlyWorker, action, visible), false, action);
     }
   });
@@ -112,5 +113,35 @@ describe('Invitaciones', () => {
 
   test('ser miembro de la organización sin pertenecer al grupo no permite invitar a él', () => {
     assert.equal(can(memberOfOtherGroup, 'member.invite', hidden), false);
+  });
+});
+
+describe('Lista de miembros (decisión I9)', () => {
+  const shown: GroupSettings = { collectiveCalendarVisibleToWorkers: false, membersVisibleToWorkers: true };
+  const notShown: GroupSettings = { collectiveCalendarVisibleToWorkers: false, membersVisibleToWorkers: false };
+
+  test('por defecto la ven todos los miembros del grupo', () => {
+    for (const actor of [orgAdmin, groupAdmin, readOnlyWorker, requestingWorker]) {
+      assert.equal(can(actor, 'member.view_list', shown), true);
+    }
+  });
+
+  test('si el administrador la oculta, solo la ven los administradores', () => {
+    assert.equal(can(orgAdmin, 'member.view_list', notShown), true);
+    assert.equal(can(groupAdmin, 'member.view_list', notShown), true);
+    assert.equal(can(readOnlyWorker, 'member.view_list', notShown), false);
+    assert.equal(can(requestingWorker, 'member.view_list', notShown), false);
+  });
+
+  test('no la ve quien no está en el grupo o ya lo dejó', () => {
+    assert.equal(can(memberOfOtherGroup, 'member.view_list', shown), false);
+    assert.equal(can(formerWorker, 'member.view_list', shown), false);
+    assert.equal(can(outsider, 'member.view_list', shown), false);
+  });
+
+  test('ocultarla o mostrarla es cosa de los administradores', () => {
+    assert.equal(can(groupAdmin, 'group.configure', shown), true);
+    assert.equal(can(orgAdmin, 'group.configure', shown), true);
+    assert.equal(can(requestingWorker, 'group.configure', shown), false);
   });
 });

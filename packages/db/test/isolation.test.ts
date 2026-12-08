@@ -321,6 +321,45 @@ describe('Invitaciones a grupos (0005)', () => {
     assert.deepEqual(rows, ['group_invitations\tinsert\t2', 'group_invitations\tupdate\t1',
                             'group_join_requests\tinsert\t2', 'group_join_requests\tupdate\t2']);
   });
+
+  test('quien dejó el grupo pide volver con el enlace activo y solo vuelve si lo aprueban, sin permiso de invitar (I10)', async () => {
+    const membership = `SELECT left_at IS NULL, can_invite FROM group_memberships
+                         WHERE group_id = ${literal(group1)} AND user_id = ${literal(fran)}`;
+    await as(dani, `UPDATE group_memberships SET can_invite = true WHERE group_id = ${literal(group1)} AND user_id = ${literal(fran)}`);
+    await as(dani, `UPDATE group_memberships SET left_at = now() WHERE group_id = ${literal(group1)} AND user_id = ${literal(fran)}`);
+    const [active = ''] = await asOwner(`SELECT token FROM group_invitations WHERE group_id = ${literal(group1)} AND revoked_at IS NULL`);
+
+    const request = (await as(fran, `SELECT app.request_to_join(${literal(active)})`))[0] ?? '';
+    assert.deepEqual(await as(dani, membership), ['f\tt'], 'pedirlo no le devuelve al grupo');
+
+    await as(dani, `SELECT app.resolve_join_request(${literal(request)}, true)`);
+    assert.deepEqual(await as(dani, membership), ['t\tf'], 'vuelve como trabajador, sin el permiso de invitar');
+  });
+});
+
+describe('Lista de miembros del grupo (0006)', () => {
+  // En este punto: dani administra el grupo 1 de A; carla es trabajadora del grupo 1.
+  const visibility = (userId: string) =>
+    as(userId, `SELECT members_visible_to_workers FROM groups WHERE id = ${literal(group1)}`);
+
+  test('por defecto los trabajadores ven la lista (I9)', async () => {
+    assert.deepEqual(await visibility(carla), ['t']);
+  });
+
+  test('un trabajador no puede ocultarla', async () => {
+    assert.deepEqual(await as(carla, `UPDATE groups SET members_visible_to_workers = false
+                                      WHERE id = ${literal(group1)} RETURNING id`), []);
+    assert.deepEqual(await visibility(carla), ['t']);
+  });
+
+  test('el administrador del grupo la oculta, y queda en la auditoría', async () => {
+    assert.deepEqual(await as(dani, `UPDATE groups SET members_visible_to_workers = false
+                                     WHERE id = ${literal(group1)} RETURNING members_visible_to_workers`), ['f']);
+    const audited = await asOwner(`SELECT count(*) FROM audit_events
+                                   WHERE entity_type = 'groups' AND action = 'update' AND entity_id = ${literal(group1)}`);
+    assert.deepEqual(audited, ['1']);
+    await as(dani, `UPDATE groups SET members_visible_to_workers = true WHERE id = ${literal(group1)}`);
+  });
 });
 
 describe('Migraciones', () => {

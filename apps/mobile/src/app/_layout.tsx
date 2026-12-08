@@ -5,7 +5,7 @@ import { authClient } from '../auth-client';
 import { styles } from '../styles';
 
 /**
- * Navegación de la app. Sin sesión solo se ven «sign-in» y «unirse»
+ * Navegación de la app. Sin sesión solo se ven «sign-in», «recuperar» y «unirse»
  * (quien abre un enlace de invitación sin cuenta la crea allí mismo).
  */
 export default function RootLayout() {
@@ -28,6 +28,7 @@ export default function RootLayout() {
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+          <Stack.Screen name="recuperar" options={{ title: 'Recuperar la contraseña' }} />
         </Stack.Protected>
         <Stack.Screen name="unirse" options={{ title: 'Unirse a un grupo' }} />
       </Stack>

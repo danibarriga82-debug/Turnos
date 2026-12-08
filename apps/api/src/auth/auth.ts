@@ -1,8 +1,10 @@
 import { expo } from '@better-auth/expo';
 import { hash, verify } from '@node-rs/argon2';
 import { betterAuth } from 'better-auth';
+import { emailOTP } from 'better-auth/plugins';
 import type pg from 'pg';
 import type { ApiConfig } from '../config.js';
+import type { Mailer } from '../mail.js';
 
 export const AUTH = Symbol('AUTH');
 
@@ -11,8 +13,9 @@ export const AUTH = Symbol('AUTH');
  *  - Usa la tabla `users` como tabla de usuarios y las tablas `auth_*`.
  *  - Se conecta con el rol turnos_auth (`pool`).
  *  - Contraseñas con Argon2id, como pide el documento de arquitectura.
+ *  - Recuperar la contraseña: código de 6 cifras por correo (decisión S4).
  */
-export function createAuth(config: ApiConfig, pool: pg.Pool) {
+export function createAuth(config: ApiConfig, pool: pg.Pool, mailer: Mailer) {
   return betterAuth({
     database: pool,
     secret: config.authSecret,
@@ -20,6 +23,17 @@ export function createAuth(config: ApiConfig, pool: pg.Pool) {
     basePath: '/api/auth',
     trustedOrigins: config.trustedOrigins,
     advanced: { database: { generateId: 'uuid' } },
+    // El plugin de códigos por correo trae también iniciar sesión y verificar
+    // el correo con código. Solo usamos recuperar la contraseña (S1, S4).
+    disabledPaths: [
+      '/sign-in/email-otp',
+      '/email-otp/send-verification-otp',
+      '/email-otp/check-verification-otp',
+      '/email-otp/verify-email',
+      '/email-otp/request-email-change',
+      '/email-otp/change-email',
+      '/forget-password/email-otp',
+    ],
 
     user: {
       modelName: 'users',
@@ -67,12 +81,32 @@ export function createAuth(config: ApiConfig, pool: pg.Pool) {
         hash: (password) => hash(password),
         verify: ({ hash: stored, password }) => verify(stored, password),
       },
+      // Al cambiar la contraseña se cierran las sesiones abiertas en otros teléfonos.
+      revokeSessionsOnPasswordReset: true,
     },
     socialProviders: {
       ...(config.google ? { google: config.google } : {}),
       ...(config.apple ? { apple: config.apple } : {}),
     },
-    plugins: [expo()],
+    plugins: [
+      expo(),
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 10 * 60, // 10 minutos
+        allowedAttempts: 3,
+        storeOTP: 'hashed',
+        disableSignUp: true,
+        async sendVerificationOTP({ email, otp, type }) {
+          if (type !== 'forget-password') return;
+          await mailer.send({
+            to: email,
+            subject: `${otp} es tu código para cambiar la contraseña`,
+            text: `Tu código para cambiar la contraseña de Turnos es: ${otp}\n\n`
+              + 'Caduca en 10 minutos. Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.',
+          });
+        },
+      }),
+    ],
   });
 }
 
