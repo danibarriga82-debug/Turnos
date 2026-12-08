@@ -1,8 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, FlatList, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Switch, Text, View } from 'react-native';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { Screen } from '../../../Screen';
 
 /**
  * Miembros del grupo (I9): todos ven quién está; los administradores
@@ -30,7 +31,7 @@ export default function MembersScreen() {
   const permissions = data?.group.permissions;
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       {error && <Text style={styles.error}>{error}</Text>}
       {!data && !error && <ActivityIndicator />}
       {data && permissions?.configure && (
@@ -45,11 +46,8 @@ export default function MembersScreen() {
           />
         </View>
       )}
-      <FlatList
-        data={data?.members ?? []}
-        keyExtractor={(m) => m.id}
-        renderItem={({ item }) => (
-          <View style={[styles.row, styles.actions]}>
+      {data?.members.map((item) => (
+          <View key={item.id} style={[styles.row, styles.actions]}>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>{item.name}</Text>
               <Text style={styles.hint}>
@@ -67,8 +65,7 @@ export default function MembersScreen() {
               </View>
             )}
           </View>
-        )}
-      />
-    </View>
+      ))}
+    </Screen>
   );
 }

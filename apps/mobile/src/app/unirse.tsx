@@ -5,6 +5,7 @@ import { api, errorMessage, type InvitationPreview } from '../api';
 import { authClient } from '../auth-client';
 import { SignInForm } from '../SignInForm';
 import { styles } from '../styles';
+import { Screen } from '../Screen';
 
 /**
  * Unirse a un grupo con un enlace (turnos://unirse?codigo=...) o escribiendo
@@ -56,13 +57,16 @@ export default function JoinScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       {!preview && (
         <>
           <Text style={styles.subtitle}>Escribe el código que te han pasado o abre el enlace de invitación.</Text>
           <TextInput style={styles.input} placeholder="Código de invitación" value={code} onChangeText={setCode} autoCapitalize="none" />
           <Pressable style={styles.button} onPress={() => look(code)} disabled={busy || !code.trim()}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Buscar</Text>}
+          </Pressable>
+          <Pressable onPress={() => router.replace('/')}>
+            <Text style={styles.link}>No tengo código: ir al inicio (allí puedes crear tu organización)</Text>
           </Pressable>
         </>
       )}
@@ -87,6 +91,6 @@ export default function JoinScreen() {
           </Pressable>
         </>
       )}
-    </View>
+    </Screen>
   );
 }

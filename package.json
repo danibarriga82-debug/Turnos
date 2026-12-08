@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && pnpm --filter @turnos/api typecheck && pnpm --filter @turnos/mobile typecheck",
     "test": "node --test \"packages/*/test/**/*.test.ts\" && pnpm --filter @turnos/api test",
@@ -11,7 +13,7 @@
     "test:db": "node --test \"packages/db/test/**/*.test.ts\"",
     "test:api": "pnpm --filter @turnos/api test",
     "dev:api": "pnpm --filter @turnos/api dev",
-    "dev:mobile": "pnpm --filter @turnos/mobile start",
+    "dev:mobile": "node scripts/dev-mobile.mjs",
     "db:bootstrap": "node --env-file-if-exists=.env packages/db/src/cli.ts bootstrap",
     "db:migrate": "node --env-file-if-exists=.env packages/db/src/cli.ts migrate"
   },

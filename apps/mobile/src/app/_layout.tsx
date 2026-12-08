@@ -1,8 +1,16 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
+
+/**
+ * Pantalla principal: al iniciar sesión, la pantalla de inicio de sesión deja
+ * de estar disponible y Expo Router lleva a esta (el inicio, con tus
+ * organizaciones), en lugar de a la primera que encuentre.
+ */
+export const unstable_settings = { anchor: 'index' };
 
 /**
  * Navegación de la app. Sin sesión solo se ven «sign-in», «recuperar» y «unirse»
@@ -11,7 +19,17 @@ import { styles } from '../styles';
 export default function RootLayout() {
   const { data: session, isPending } = authClient.useSession();
 
-  if (isPending) {
+  // La rueda de espera solo se ve al abrir la app. Better Auth vuelve a
+  // comprobar la sesión cada vez que la app vuelve a primer plano (por ejemplo,
+  // al volver de Gmail con el código) y, sin sesión, la marca otra vez como
+  // «cargando». Si entonces quitáramos la navegación, se perdería la pantalla
+  // en la que estaba la persona.
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  useEffect(() => {
+    if (!isPending) setLoadedOnce(true);
+  }, [isPending]);
+
+  if (!loadedOnce && isPending) {
     return <View style={styles.center}><ActivityIndicator /></View>;
   }
 

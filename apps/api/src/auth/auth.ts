@@ -1,10 +1,11 @@
 import { expo } from '@better-auth/expo';
 import { hash, verify } from '@node-rs/argon2';
 import { betterAuth } from 'better-auth';
+import { createAuthMiddleware } from 'better-auth/api';
 import { emailOTP } from 'better-auth/plugins';
 import type pg from 'pg';
 import type { ApiConfig } from '../config.js';
-import type { Mailer } from '../mail.js';
+import { maskEmail, type Mailer } from '../mail.js';
 
 export const AUTH = Symbol('AUTH');
 
@@ -87,6 +88,16 @@ export function createAuth(config: ApiConfig, pool: pg.Pool, mailer: Mailer) {
     socialProviders: {
       ...(config.google ? { google: config.google } : {}),
       ...(config.apple ? { apple: config.apple } : {}),
+    },
+    hooks: {
+      // Deja constancia en la consola de cada petición de código, también si el
+      // correo no tiene cuenta (a la persona se le responde igual en ambos casos).
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/email-otp/request-password-reset') return;
+        const email = String((ctx.body as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase();
+        const exists = email ? await ctx.context.internalAdapter.findUserByEmail(email) : null;
+        console.log(`[correo] Piden un código para ${maskEmail(email)}${exists ? '' : ' (no tiene cuenta: no se envía nada)'}`);
+      }),
     },
     plugins: [
       expo(),

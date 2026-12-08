@@ -47,4 +47,4 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 
 | Pregunta | Estado |
 | --- | --- |
-| Correo para recuperar la contraseña (S4): crear la cuenta de Gmail de la app y su contraseña de aplicación | Pendiente del propietario. Mientras no esté, en desarrollo el código se escribe en la consola de la API |
+| Correo para recuperar la contraseña (S4) | Resuelta el 2026-12-08: cuenta de Gmail de la app creada y probada |

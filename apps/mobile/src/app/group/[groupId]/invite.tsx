@@ -6,6 +6,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { Screen } from '../../../Screen';
 
 /**
  * Enlace de invitación del grupo (I5): un QR y un enlace para compartir.
@@ -51,7 +52,7 @@ export default function InviteScreen() {
   if (!data && !error) return <View style={styles.center}><ActivityIndicator /></View>;
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       {error && <Text style={styles.error}>{error}</Text>}
       {data && (
         <>
@@ -71,6 +72,6 @@ export default function InviteScreen() {
           )}
         </>
       )}
-    </View>
+    </Screen>
   );
 }

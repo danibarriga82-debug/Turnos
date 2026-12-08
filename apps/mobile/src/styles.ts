@@ -1,7 +1,9 @@
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 24, paddingTop: 72, backgroundColor: '#fff', gap: 12 },
+  // Ver Screen.tsx: el hueco de arriba lo calcula el sistema.
+  screen: { flex: 1, backgroundColor: '#fff' },
+  content: { padding: 24, gap: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, fontWeight: '700' },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 8 },

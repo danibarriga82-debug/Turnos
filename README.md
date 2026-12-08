@@ -6,7 +6,7 @@ Documento de análisis y arquitectura: https://claude.ai/artifact/78epxY8tLrpUCA
 
 ## Estado
 
-Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones a grupos y recuperar la contraseña hechas; falta configurar la cuenta de Gmail de la app.
+Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): terminada (invitaciones a grupos, lista de miembros y recuperar la contraseña por correo).
 
 | Pieza | Estado |
 | --- | --- |
@@ -18,7 +18,7 @@ Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): invitaciones 
 | Autenticación con Better Auth: correo y contraseña (Argon2id) | Hecho y probado. Apple y Google: preparados, faltan sus credenciales |
 | App Expo (`apps/mobile`), se abre en Expo Go | Hecho: alta, inicio de sesión, organizaciones, grupos |
 | Invitaciones a grupos por enlace y QR, con aprobación (decisiones I1 a I12) | Hecho y probado |
-| Recuperar la contraseña con un código por correo (S4) | Hecho y probado. Falta la cuenta de Gmail (ver `.env.example`); sin ella, en desarrollo el código sale en la consola de la API |
+| Recuperar la contraseña con un código por correo (S4) | Hecho y probado, también desde el iPhone. Se envía desde la cuenta de Gmail de la app (ver `.env.example`); `pnpm --filter @turnos/api check:smtp` comprueba la conexión sin enviar nada |
 
 ## Estructura
 
@@ -57,7 +57,7 @@ Las pruebas crean una base de datos temporal, aplican las migraciones, comprueba
 
 ```bash
 docker compose up -d --wait
-cp .env.example .env   # cambia contraseñas, BETTER_AUTH_SECRET y BETTER_AUTH_URL (IP de tu PC)
+cp .env.example .env   # cambia las contraseñas y BETTER_AUTH_SECRET
 pnpm db:bootstrap      # crea los roles turnos_owner, turnos_app y turnos_auth y la base de datos
 pnpm db:migrate        # aplica las migraciones pendientes
 ```

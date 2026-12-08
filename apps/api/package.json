@@ -7,7 +7,8 @@
     "start": "node --env-file-if-exists=../../.env dist/src/main.js",
     "dev": "pnpm build && node --env-file-if-exists=../../.env --enable-source-maps dist/src/main.js",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "pnpm build && node --enable-source-maps --test \"dist/test/**/*.test.js\""
+    "test": "pnpm build && node --enable-source-maps --test \"dist/test/**/*.test.js\"",
+    "check:smtp": "node --env-file-if-exists=../../.env scripts/check-smtp.mjs"
   },
   "dependencies": {
     "@better-auth/expo": "^1.7.30",

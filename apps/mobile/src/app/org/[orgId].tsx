@@ -1,9 +1,10 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput } from 'react-native';
 import { api, errorMessage } from '../../api';
 import { styles } from '../../styles';
 import { useLoad } from '../../useLoad';
+import { Screen } from '../../Screen';
 
 /** Grupos de una organización. Solo su administrador crea grupos. */
 export default function OrganizationScreen() {
@@ -30,23 +31,18 @@ export default function OrganizationScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Stack.Screen options={{ title: name ?? 'Organización' }} />
       {error && <Text style={styles.error}>{error}</Text>}
       {!data && !error && <ActivityIndicator />}
 
       <Text style={styles.section}>Grupos</Text>
-      <FlatList
-        data={data?.groups ?? []}
-        keyExtractor={(g) => g.id}
-        ListEmptyComponent={data ? <Text style={styles.hint}>Todavía no hay grupos.</Text> : undefined}
-        renderItem={({ item }) => (
-          <Pressable style={styles.row} onPress={() => router.push({ pathname: '/group/[groupId]', params: { groupId: item.id } })}>
-            <Text style={styles.rowTitle}>{item.name}</Text>
-          </Pressable>
-        )}
-        style={{ flexGrow: 0 }}
-      />
+      {data?.groups.length === 0 && <Text style={styles.hint}>Todavía no hay grupos.</Text>}
+      {data?.groups.map((item) => (
+        <Pressable key={item.id} style={styles.row} onPress={() => router.push({ pathname: '/group/[groupId]', params: { groupId: item.id } })}>
+          <Text style={styles.rowTitle}>{item.name}</Text>
+        </Pressable>
+      ))}
 
       {data?.isAdmin && (
         <>
@@ -57,6 +53,6 @@ export default function OrganizationScreen() {
           </Pressable>
         </>
       )}
-    </View>
+    </Screen>
   );
 }

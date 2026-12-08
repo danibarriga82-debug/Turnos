@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 import { authClient } from './auth-client';
 import { API_URL } from './config';
 import { styles } from './styles';
+import { Screen } from './Screen';
 
 /** Inicio de sesión y alta con correo y contraseña. */
 export function SignInForm({ intro }: { intro?: string }) {
@@ -26,7 +27,7 @@ export function SignInForm({ intro }: { intro?: string }) {
   }
 
   return (
-    <View style={styles.screen}>
+    <Screen withHeader={false}>
       <Text style={styles.title}>Turnos</Text>
       {intro && <Text style={styles.subtitle}>{intro}</Text>}
       <Text style={styles.subtitle}>{mode === 'signIn' ? 'Inicia sesión' : 'Crea tu cuenta'}</Text>
@@ -64,6 +65,6 @@ export function SignInForm({ intro }: { intro?: string }) {
       )}
 
       <Text style={styles.hint}>Servidor: {API_URL}</Text>
-    </View>
+    </Screen>
   );
 }

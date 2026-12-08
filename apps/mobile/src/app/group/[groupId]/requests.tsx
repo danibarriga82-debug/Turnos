@@ -1,9 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { Screen } from '../../../Screen';
 
 /** Solicitudes pendientes para entrar al grupo. Solo administradores (I7). */
 export default function RequestsScreen() {
@@ -24,15 +25,12 @@ export default function RequestsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       {error && <Text style={styles.error}>{error}</Text>}
       {!data && !error && <ActivityIndicator />}
-      <FlatList
-        data={data ?? []}
-        keyExtractor={(r) => r.id}
-        ListEmptyComponent={data ? <Text style={styles.hint}>No hay solicitudes pendientes.</Text> : undefined}
-        renderItem={({ item }) => (
-          <View style={styles.row}>
+      {data?.length === 0 && <Text style={styles.hint}>No hay solicitudes pendientes.</Text>}
+      {data?.map((item) => (
+          <View key={item.id} style={styles.row}>
             <Text style={styles.rowTitle}>{item.name}</Text>
             <Text style={styles.hint}>{item.email}</Text>
             {busyId === item.id ? <ActivityIndicator /> : (
@@ -46,9 +44,8 @@ export default function RequestsScreen() {
               </View>
             )}
           </View>
-        )}
-      />
+      ))}
       <Text style={styles.hint}>Quien se aprueba entra como trabajador: ve el calendario y puede pedir días, pero no aprueba solicitudes.</Text>
-    </View>
+    </Screen>
   );
 }

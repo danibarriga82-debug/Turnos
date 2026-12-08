@@ -14,6 +14,12 @@ export interface Mailer {
 
 export const MAILER = Symbol('MAILER');
 
+/** Correo para los mensajes de la consola sin mostrarlo entero: «d***2@gmail.com». */
+export function maskEmail(email: string): string {
+  const [user = '', domain = ''] = email.split('@');
+  return `${user.slice(0, 1)}***${user.length > 1 ? user.slice(-1) : ''}@${domain}`;
+}
+
 /**
  * Envía por SMTP (Gmail con una contraseña de aplicación, ver .env.example).
  * nodemailer se carga solo si hay correo configurado.
@@ -28,7 +34,14 @@ export function createSmtpMailer(smtp: SmtpConfig): Mailer {
     }));
   return {
     async send(mail) {
-      await (await transport).sendMail({ from: smtp.from, ...mail });
+      try {
+        await (await transport).sendMail({ from: smtp.from, ...mail });
+        console.log(`[correo] Enviado a ${maskEmail(mail.to)}`);
+      } catch (error) {
+        const reason = (error as { response?: string }).response ?? (error as Error).message;
+        console.error(`[correo] No se ha podido enviar a ${maskEmail(mail.to)}: ${reason}`);
+        throw error;
+      }
     },
   };
 }

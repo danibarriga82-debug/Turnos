@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { api } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { Screen } from '../../../Screen';
 
 const ROLE_LABEL = { admin: 'Administrador del grupo', worker: 'Trabajador' } as const;
 
@@ -18,7 +19,7 @@ export default function GroupScreen() {
   if (!group && !error) return <View style={styles.center}><ActivityIndicator /></View>;
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Stack.Screen options={{ title: group?.name ?? 'Grupo' }} />
       {error && <Text style={styles.error}>{error}</Text>}
       {group && (
@@ -44,6 +45,6 @@ export default function GroupScreen() {
           <Text style={styles.hint}>El cuadrante del grupo llegará en la fase 2.</Text>
         </>
       )}
-    </View>
+    </Screen>
   );
 }

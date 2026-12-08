@@ -16,12 +16,12 @@ App Expo (SDK 58, React Native) para iOS, Android y, más adelante, el panel web
 
 ## Abrirla en el iPhone con Expo Go
 
-1. Instala **Expo Go** desde la App Store.
+1. Instala **Expo Go** desde la App Store e inicia sesión en ella con tu cuenta de Expo. En el PC, inicia sesión una vez con `pnpm exec expo login` (desde `apps/mobile`).
 2. El iPhone y el PC tienen que estar en la misma Wi-Fi.
 3. En el PC, arranca la API (`pnpm dev:api`) y, en otra terminal, la app (`pnpm dev:mobile`).
 4. Escanea el código QR que aparece con la cámara del iPhone.
 
-La app busca la API en `EXPO_PUBLIC_API_URL` (archivo `apps/mobile/.env.local`, no se sube a git). Si no existe, usa la IP del PC que sirve la app, con el puerto 3000.
+`pnpm dev:mobile` detecta la IP del PC en la Wi-Fi (`scripts/dev-mobile.mjs`) y la app busca la API en esa misma IP, puerto 3000. No hay que escribir la IP en ningún sitio: el router puede cambiarla. Solo si la API está en otro ordenador, pon `EXPO_PUBLIC_API_URL` en `apps/mobile/.env.local` (no se sube a git).
 
 Si el iPhone no conecta, revisa que el cortafuegos de Windows permite a Node.js recibir conexiones en la red Wi-Fi.
 

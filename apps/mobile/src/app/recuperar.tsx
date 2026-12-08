@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
+import { Screen } from '../Screen';
 
 /** Mensajes de Better Auth (en inglés) traducidos para la persona. */
 const MESSAGES: Record<string, string> = {
@@ -51,7 +52,7 @@ export default function RecoverScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       {step === 'email' && (
         <>
           <Text style={styles.subtitle}>Escribe el correo de tu cuenta y te enviaremos un código.</Text>
@@ -62,6 +63,10 @@ export default function RecoverScreen() {
           {error && <Text style={styles.error}>{error}</Text>}
           <Pressable style={styles.button} onPress={sendCode} disabled={busy || !email.trim()}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Enviar código</Text>}
+          </Pressable>
+          {/* Si ya llegó un código (p. ej. la app se cerró al ir a mirarlo), se usa sin pedir otro. */}
+          <Pressable onPress={() => { setError(null); setStep('code'); }} disabled={!email.trim()}>
+            <Text style={[styles.link, !email.trim() && styles.hint]}>Ya tengo un código</Text>
           </Pressable>
         </>
       )}
@@ -99,6 +104,6 @@ export default function RecoverScreen() {
           </Pressable>
         </>
       )}
-    </View>
+    </Screen>
   );
 }
