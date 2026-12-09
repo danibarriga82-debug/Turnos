@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { can, type AccessMode, type Action, type Actor, type GroupRole, type GroupSettings, type OrganizationRole } from '@turnos/domain';
 import { DbService } from './db/db.service.js';
+import type { Region } from './holidays-es.js';
 
 export interface GroupContext {
   id: string;
@@ -9,7 +10,11 @@ export interface GroupContext {
   actor: Actor;
   settings: GroupSettings;
   /** Ajustes del cuadrante que no deciden permisos (F1, C4). */
-  roster: { absenceReasonVisible: boolean; shiftAndAbsenceSameDay: boolean; rosterMode: 'individual' | 'shared' };
+  roster: {
+    absenceReasonVisible: boolean; shiftAndAbsenceSameDay: boolean; rosterMode: 'individual' | 'shared';
+    /** Festivos (H1): marcarlos y de qué comunidad. */
+    holidaysVisible: boolean; holidayRegion: Region | null;
+  };
 }
 
 // Fuera de un grupo concreto (acciones de organización) la configuración no influye.
@@ -36,10 +41,11 @@ export class AccessService {
       id: string; name: string; organization_id: string; org_role: OrganizationRole | null;
       group_role: GroupRole | null; access_mode: AccessMode | null; active: boolean | null; can_invite: boolean | null;
       members_visible: boolean; collective_visible: boolean; reason_visible: boolean; mix_allowed: boolean; roster_mode: 'individual' | 'shared';
+      holidays_visible: boolean; holiday_region: Region | null;
     }>(
       `SELECT g.id, g.name, g.organization_id, g.members_visible_to_workers AS members_visible,
               g.collective_roster_visible AS collective_visible, g.absence_reason_visible AS reason_visible,
-              g.shift_and_absence_same_day AS mix_allowed, g.roster_mode, om.role AS org_role,
+              g.shift_and_absence_same_day AS mix_allowed, g.roster_mode, g.holidays_visible, g.holiday_region, om.role AS org_role,
               gm.role AS group_role, gm.access_mode, gm.left_at IS NULL AS active, gm.can_invite
          FROM groups g
          LEFT JOIN organization_memberships om ON om.organization_id = g.organization_id AND om.user_id = app.current_user_id()
@@ -53,7 +59,8 @@ export class AccessService {
       id: row.id, name: row.name, organizationId: row.organization_id,
       actor: { organizationRole: row.org_role, membership },
       settings: { collectiveCalendarVisibleToWorkers: row.collective_visible, membersVisibleToWorkers: row.members_visible },
-      roster: { absenceReasonVisible: row.reason_visible, shiftAndAbsenceSameDay: row.mix_allowed, rosterMode: row.roster_mode },
+      roster: { absenceReasonVisible: row.reason_visible, shiftAndAbsenceSameDay: row.mix_allowed, rosterMode: row.roster_mode,
+        holidaysVisible: row.holidays_visible, holidayRegion: row.holiday_region },
     };
   }
 

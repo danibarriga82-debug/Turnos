@@ -23,6 +23,7 @@ const MESSAGE_BY_CONSTRAINT: Record<string, string> = {
   roster_one_per_kind: 'Un día solo puede tener un turno y, si el grupo lo permite, una ausencia',
   roster_one_per_kind_placeholder: 'Un día solo puede tener un turno y, si el grupo lo permite, una ausencia',
   roster_one_per_kind_group: 'Un día solo puede tener un turno y, si el grupo lo permite, una ausencia',
+  group_holidays_group_id_day_key: 'Ese día ya tiene un festivo local',
 };
 
 const MESSAGE_BY_STATUS: Record<number, string> = {

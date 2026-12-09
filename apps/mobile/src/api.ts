@@ -26,6 +26,9 @@ export interface GroupSettings {
   shiftAndAbsenceSameDay: boolean;    // C4
   /** O2: 'shared' = mismo turno para todos; 'individual' = turnos distintos. */
   rosterMode: 'individual' | 'shared';
+  holidaysVisible: boolean;           // H1
+  /** Comunidad autónoma de los festivos; null = solo los de toda España. */
+  holidayRegion: string | null;
 }
 export interface Invitation { token: string; createdAt: string }
 export interface InvitationPreview {
@@ -74,6 +77,16 @@ export interface Placeholder { id: string; name: string; archived: boolean }
 export interface Pattern { id: string; name: string; steps: string[] }
 /** A quién se aplica un ciclo (P3). */
 export type PatternTarget = { kind: 'group' } | { kind: 'user'; id: string } | { kind: 'placeholder'; id: string };
+/** Un festivo: de toda España, de la comunidad o local del grupo. */
+export interface Holiday { day: string; name: string; scope: 'national' | 'regional' | 'local' }
+export interface HolidayYear {
+  year: number;
+  official: Holiday[];
+  local: (Holiday & { id: string })[];
+  /** Si la app tiene ya los festivos del BOE de ese año. */
+  hasOfficialData: boolean;
+}
+
 export interface RosterPeriod {
   from: string;
   to: string;
@@ -83,6 +96,8 @@ export interface RosterPeriod {
   placeholders: Placeholder[];
   assignments: RosterAssignment[];
   types: ShiftType[];
+  /** Festivos del periodo, si el grupo los marca (H1). */
+  holidays: Holiday[];
 }
 
 export class ApiError extends Error {
@@ -131,6 +146,10 @@ export const api = {
   setCanInvite: (groupId: string, userId: string, canInvite: boolean) =>
     request<{ canInvite: boolean }>('PATCH', `/groups/${groupId}/members/${userId}`, { canInvite }),
   previewInvitation: (token: string) => request<InvitationPreview>('GET', `/invitations/${enc(token)}`),
+  holidays: (groupId: string, year: number) => request<HolidayYear>('GET', `/groups/${groupId}/holidays?year=${year}`),
+  addHoliday: (groupId: string, day: string, name: string) =>
+    request<Holiday & { id: string }>('POST', `/groups/${groupId}/holidays`, { day, name }),
+  removeHoliday: (groupId: string, holidayId: string) => request<{ deleted: boolean }>('DELETE', `/groups/${groupId}/holidays/${holidayId}`),
   roster: (groupId: string, from: string, to: string) =>
     request<RosterPeriod>('GET', `/groups/${groupId}/roster?from=${from}&to=${to}`),
   setRosterDay: (groupId: string, userId: string, day: string, shiftTypeIds: string[]) =>

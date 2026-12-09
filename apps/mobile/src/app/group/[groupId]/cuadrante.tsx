@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { api, errorMessage, type GroupSettings, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
+import { api, errorMessage, type GroupSettings, type Holiday, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
 import { authClient } from '../../../auth-client';
 import {
   MONTHS, WEEKDAYS, dayTitle, daysBetween, fromSpanishDate, movePeriod, periodOf, toSpanishDate, todayKey,
   type CalendarDay, type PeriodMode,
 } from '../../../calendar';
+import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
 import { Screen } from '../../../Screen';
 import { hoursLabel, shortLabel, textColorOn } from '../../../shift-types';
 import { styles } from '../../../styles';
@@ -23,6 +24,10 @@ interface Editing { key: string; name: string; day: string }
 function ownerKey(a: RosterAssignment): string {
   return a.userId ? `u:${a.userId}` : a.placeholderId ? `p:${a.placeholderId}` : 'plan';
 }
+
+/** Festivos del periodo por día (H1), para marcar el número en rojo en cualquier vista. */
+const Holidays = createContext<Map<string, Holiday[]>>(new Map());
+const useHoliday = (day: string) => useContext(Holidays).get(day);
 
 const MODES: { mode: PeriodMode; label: string }[] = [
   { mode: 'week', label: 'Semana' }, { mode: 'month', label: 'Mes' }, { mode: 'year', label: 'Año' },
@@ -109,9 +114,14 @@ export default function RosterScreen() {
   // En el año las casillas son muy pequeñas para tocarlas: tocar un mes lo abre.
   const openMonth = (month: string) => { setAnchor(`${month}-01`); setMode('month'); };
 
+  const holidays = new Map<string, Holiday[]>();
+  // Una API anterior a los festivos no los manda: se toma como que no hay ninguno.
+  const holidayList = roster.holidays ?? [];
+  for (const h of holidayList) holidays.set(h.day, [...(holidays.get(h.day) ?? []), h]);
   const usedTypes = roster.types.filter((t) => roster.assignments.some((a) => a.shiftTypeId === t.id));
 
   return (
+    <Holidays.Provider value={holidays}>
     <Screen>
       {header}
 
@@ -162,6 +172,17 @@ export default function RosterScreen() {
         </View>
       )}
 
+      {mode !== 'year' && holidayList.length > 0 && (
+        <View>
+          <Text style={[styles.rowTitle, { fontWeight: '600', marginTop: 8 }]}>Festivos</Text>
+          {holidayList.map((h) => (
+            <Text key={`${h.day}${h.name}`} style={styles.hint}>
+              <Text style={{ color: HOLIDAY_RED, fontWeight: '600' }}>{holidayDate(h)}</Text>{`  ${h.name}`}
+            </Text>
+          ))}
+        </View>
+      )}
+
       {group.permissions.editRoster && (
         <Planning groupId={groupId} shared={shared} members={roster.members} placeholders={roster.placeholders.filter((p) => !p.archived)}
           onChanged={() => { void groupLoad.reload(); void rosterLoad.reload(); }} />
@@ -196,6 +217,7 @@ export default function RosterScreen() {
         />
       )}
     </Screen>
+    </Holidays.Provider>
   );
 }
 
@@ -211,10 +233,13 @@ function MyWeek({ days, today, cell, onPress }: {
           <Pressable key={d.key} style={[styles.row, styles.actions, d.weekday >= 5 && local.weekend]} onPress={() => onPress(d.key)}>
             <View style={local.weekDayLabel}>
               <Text style={[local.weekday, d.key === today && local.todayText]}>{WEEKDAYS[d.weekday]}</Text>
-              <Text style={[local.weekDayNumber, d.key === today && local.todayText]}>{d.number}</Text>
+              <HolidayNumber day={d.key}>
+                {(red) => <Text style={[local.weekDayNumber, red && local.holidayText, d.key === today && local.todayText]}>{d.number}</Text>}
+              </HolidayNumber>
             </View>
             <Cell types={types} size={34} />
             <View style={styles.flex}>
+              <HolidayName day={d.key} />
               {types.length === 0 && <Text style={styles.hint}>Libre</Text>}
               {types.map((t) => (
                 <Text key={t.id} style={styles.rowTitle}>
@@ -285,6 +310,18 @@ function Cell({ types, size }: { types: ShiftType[]; size: number }) {
   );
 }
 
+/** Da a `children` si el día es festivo, para pintar su número en rojo. */
+function HolidayNumber({ day, children }: { day: string; children: (red: boolean) => ReactNode }) {
+  return <>{children(!!useHoliday(day))}</>;
+}
+
+/** «Festivo: Fiesta Nacional de España», si el día lo es. */
+function HolidayName({ day }: { day: string }) {
+  const holiday = useHoliday(day);
+  if (!holiday) return null;
+  return <Text style={[styles.hint, local.holidayText]}>Festivo: {holiday.map((h) => h.name).join(' · ')}</Text>;
+}
+
 /**
  * Un día del calendario del mes: la casilla entera del color de lo que toca y
  * su abreviatura. Si ese día hay dos cosas (por ejemplo, turno y ausencia),
@@ -296,8 +333,9 @@ function DayBox({ day, today, types, onPress }: {
   const shown = types.slice(0, 2);
   const single = shown.length === 1 ? shown[0]! : null;
   const ink = single ? textColorOn(single.color) : '#333';
+  const holiday = useHoliday(day.key);
   return (
-    <Pressable onPress={onPress}
+    <Pressable onPress={onPress} accessibilityLabel={holiday ? `${day.number}, festivo: ${holiday.map((h) => h.name).join(', ')}` : undefined}
         style={[local.dayBox, shown.length === 0 && (day.weekday >= 5 ? local.weekend : local.emptyDay), day.key === today && local.todayBox]}>
         {shown.length === 2 && (
           <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
@@ -310,7 +348,7 @@ function DayBox({ day, today, types, onPress }: {
           </View>
         )}
         {single && <View style={[StyleSheet.absoluteFill, { backgroundColor: single.color }]} />}
-        <Text style={[local.boxNumber, { color: ink }, shown.length === 2 && local.boxNumberOnHalves]}>{day.number}</Text>
+        <Text style={[local.boxNumber, { color: ink }, shown.length === 2 && local.boxNumberOnHalves, holiday && local.boxNumberHoliday]}>{day.number}</Text>
         {single && <Text numberOfLines={1} style={[local.boxLabel, { color: ink }]}>{shortLabel(single.name)}</Text>}
       </Pressable>
   );
@@ -413,7 +451,7 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, on
           {days.map((d) => (
             <View key={d.key} style={[local.headerCell, local.fitColumn, d.weekday >= 5 && local.weekend]}>
               <Text style={local.weekday}>{WEEKDAYS[d.weekday]}</Text>
-              <Text style={[local.dayNumber, d.key === today && local.today]}>{d.number}</Text>
+              <HolidayNumber day={d.key}>{(red) => <Text style={[local.dayNumber, red && local.holidayText, d.key === today && local.today]}>{d.number}</Text>}</HolidayNumber>
             </View>
           ))}
         </View>
@@ -462,7 +500,7 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, on
               {days.map((d) => (
                 <View key={d.key} style={[local.headerCell, { width }, d.weekday >= 5 && local.weekend]}>
                   <Text style={local.weekday}>{WEEKDAYS[d.weekday]}</Text>
-                  <Text style={[local.dayNumber, d.key === today && local.today]}>{d.number}</Text>
+                  <HolidayNumber day={d.key}>{(red) => <Text style={[local.dayNumber, red && local.holidayText, d.key === today && local.today]}>{d.number}</Text>}</HolidayNumber>
                 </View>
               ))}
             </View>
@@ -508,6 +546,7 @@ function DayList({ day, members, cell, canEdit, onClose, onPick }: {
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.title, { textTransform: 'capitalize' }]}>{dayTitle(day)}</Text>
+        <HolidayName day={day} />
         {members.length === 0 && <Text style={styles.hint}>{EMPTY_GROUP}</Text>}
         {members.map((m) => {
           const types = cell(m.id, day);
@@ -726,6 +765,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, onClose, onSave
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{dayTitle(editing.day)}</Text>
+        <HolidayName day={editing.day} />
         <Text style={styles.subtitle}>{editing.name}</Text>
         {allowMix && <Text style={styles.hint}>Puedes elegir un turno y una ausencia a la vez.</Text>}
         {section('shift', 'Turnos')}
@@ -745,6 +785,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, onClose, onSave
 
 /** Ajustes del cuadrante que decide el administrador (C5, F1, C4). */
 function RosterSettings({ groupId, settings, onChanged }: { groupId: string; settings: GroupSettings; onChanged: () => void }) {
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const change = async (patch: Partial<GroupSettings>) => {
     try {
@@ -773,6 +814,17 @@ function RosterSettings({ groupId, settings, onChanged }: { groupId: string; set
         settings.absenceReasonVisible, 'absenceReasonVisible')}
       {row('Turno y ausencia el mismo día', 'Permite, por ejemplo, asuntos propios por la mañana y trabajar de tarde.',
         settings.shiftAndAbsenceSameDay, 'shiftAndAbsenceSameDay')}
+      <Pressable style={[styles.row, styles.actions]} onPress={() => router.push({ pathname: '/group/[groupId]/festivos', params: { groupId } })}>
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle}>Festivos</Text>
+          <Text style={styles.hint}>
+            {settings.holidaysVisible
+              ? `Se marcan en rojo: toda España${settings.holidayRegion ? `, ${regionName(settings.holidayRegion)}` : ''} y los locales.`
+              : 'No se marcan. Toca para activarlos y elegir la comunidad.'}
+          </Text>
+        </View>
+        <Text style={local.arrowText}>›</Text>
+      </Pressable>
       {error && <Text style={styles.error}>{error}</Text>}
     </>
   );
@@ -792,6 +844,9 @@ const local = StyleSheet.create({
   emptyDay: { backgroundColor: '#f6f7f9' },
   todayBox: { borderWidth: 3, borderColor: '#111' },
   boxNumber: { position: 'absolute', top: 3, left: 5, fontSize: 12, fontWeight: '600' },
+  // Festivo (H1): el número en blanco sobre rojo, para que se lea sobre cualquier color.
+  boxNumberHoliday: { color: '#fff', backgroundColor: HOLIDAY_RED, borderRadius: 4, paddingHorizontal: 3, overflow: 'hidden' },
+  holidayText: { color: HOLIDAY_RED, fontWeight: '700' },
   boxNumberOnHalves: { color: '#111', backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 4, paddingHorizontal: 3, overflow: 'hidden' },
   boxLabel: { fontSize: 17, fontWeight: '700', marginTop: 10 },
   // Mitad del día: la abreviatura va un poco abajo para no tapar el número, que está arriba.

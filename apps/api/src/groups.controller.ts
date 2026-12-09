@@ -5,6 +5,7 @@ import {
 import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
+import { REGIONS, type Region } from './holidays-es.js';
 import { ZodPipe } from './validation.js';
 
 const CanInviteInput = z.object({ canInvite: z.boolean() });
@@ -15,6 +16,9 @@ const SettingsInput = z.object({
   absenceReasonVisible: z.boolean().optional(),      // F1
   shiftAndAbsenceSameDay: z.boolean().optional(),    // C4
   rosterMode: z.enum(['individual', 'shared']).optional(), // O2
+  holidaysVisible: z.boolean().optional(),           // H1
+  // Comunidad de los festivos; null = solo los de toda España.
+  holidayRegion: z.enum(Object.keys(REGIONS) as [Region, ...Region[]]).nullable().optional(),
 });
 type SettingsInput = z.infer<typeof SettingsInput>;
 
@@ -56,19 +60,22 @@ export class GroupsController {
   async updateSettings(@Param('groupId', ParseUUIDPipe) groupId: string, @Body(new ZodPipe(SettingsInput)) body: SettingsInput) {
     const group = await this.access.group(groupId);
     this.access.require(group, 'group.configure', 'Solo un administrador cambia la configuración del grupo');
-    const [row] = await this.db.query<Record<string, boolean>>(
+    const [row] = await this.db.query<Record<string, boolean | string | null>>(
       `UPDATE groups SET
          members_visible_to_workers = coalesce($2, members_visible_to_workers),
          collective_roster_visible  = coalesce($3, collective_roster_visible),
          absence_reason_visible     = coalesce($4, absence_reason_visible),
          shift_and_absence_same_day = coalesce($5, shift_and_absence_same_day),
-         roster_mode                = coalesce($6, roster_mode)
+         roster_mode                = coalesce($6, roster_mode),
+         holidays_visible           = coalesce($7, holidays_visible),
+         holiday_region             = CASE WHEN $8 THEN $9 ELSE holiday_region END
        WHERE id = $1
        RETURNING members_visible_to_workers AS "membersVisibleToWorkers", collective_roster_visible AS "collectiveRosterVisible",
                  absence_reason_visible AS "absenceReasonVisible", shift_and_absence_same_day AS "shiftAndAbsenceSameDay",
-                 roster_mode AS "rosterMode"`,
+                 roster_mode AS "rosterMode", holidays_visible AS "holidaysVisible", holiday_region AS "holidayRegion"`,
       [groupId, body.membersVisibleToWorkers ?? null, body.collectiveRosterVisible ?? null,
-        body.absenceReasonVisible ?? null, body.shiftAndAbsenceSameDay ?? null, body.rosterMode ?? null]);
+        body.absenceReasonVisible ?? null, body.shiftAndAbsenceSameDay ?? null, body.rosterMode ?? null,
+        body.holidaysVisible ?? null, body.holidayRegion !== undefined, body.holidayRegion ?? null]);
     return row;
   }
 

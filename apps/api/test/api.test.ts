@@ -252,7 +252,8 @@ describe('Lista de miembros (I9)', () => {
 
   test('por defecto un trabajador ve quién está en el grupo, sin correos ni permisos', async () => {
     const group = await call('GET', `/groups/${groupId}`, { cookie: carmen });
-    assert.deepEqual(group.body.settings, { membersVisibleToWorkers: true, collectiveRosterVisible: true, absenceReasonVisible: false, shiftAndAbsenceSameDay: false, rosterMode: 'individual' });
+    assert.deepEqual(group.body.settings, { membersVisibleToWorkers: true, collectiveRosterVisible: true, absenceReasonVisible: false, shiftAndAbsenceSameDay: false, rosterMode: 'individual',
+      holidaysVisible: false, holidayRegion: null });
     assert.equal(group.body.permissions.viewMembers, true);
     const list = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
     assert.equal(list.status, 200);
@@ -678,5 +679,69 @@ describe('Ciclos (P1 a P4)', () => {
     assert.equal(renamed.body.name, 'Corto');
     assert.equal((await call('PATCH', `/groups/${groupId}/patterns/${patternId}`, { cookie: ana, body: { archived: true } })).status, 200);
     assert.deepEqual((await call('GET', `/groups/${groupId}/patterns`, { cookie: ana })).body, []);
+  });
+});
+
+describe('Festivos (F3, H1)', () => {
+  // Grupo 1 de A: Ana lo administra; Carmen es trabajadora.
+  let carmen = '';
+  let groupId = '';
+  const holidays = async (cookie: string, from: string, to: string) => {
+    const res = await call('GET', `/groups/${groupId}/roster?from=${from}&to=${to}`, { cookie });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return (res.body.holidays as { day: string; name: string; scope: string }[]).map((h) => `${h.day} ${h.scope} ${h.name}`);
+  };
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body[0].id;
+  });
+
+  test('apagado al principio: el cuadrante no trae festivos', async () => {
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: ana })).body.settings.holidaysVisible, false);
+    assert.deepEqual(await holidays(ana, '2027-10-01', '2027-10-31'), []);
+  });
+
+  test('al activarlo sin comunidad, solo los de toda España', async () => {
+    const res = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { holidaysVisible: true } });
+    assert.equal(res.body.holidaysVisible, true);
+    assert.equal(res.body.holidayRegion, null);
+    assert.deepEqual(await holidays(carmen, '2027-10-01', '2027-10-31'), ['2027-10-12 national Fiesta Nacional de España']);
+  });
+
+  test('con comunidad, también los suyos', async () => {
+    const res = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { holidayRegion: 'VC' } });
+    assert.equal(res.body.holidayRegion, 'VC');
+    assert.deepEqual(await holidays(carmen, '2027-10-01', '2027-10-31'),
+      ['2027-10-09 regional Día de la Comunitat Valenciana', '2027-10-12 national Fiesta Nacional de España']);
+    assert.equal((await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { holidayRegion: 'XX' } })).status, 400);
+    // Cambiar otro ajuste no borra la comunidad.
+    assert.equal((await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { holidaysVisible: true } })).body.holidayRegion, 'VC');
+  });
+
+  test('el administrador añade y quita festivos locales; un trabajador no', async () => {
+    assert.equal((await call('POST', `/groups/${groupId}/holidays`, { cookie: carmen, body: { day: '2027-10-07', name: 'Fiesta del pueblo' } })).status, 403);
+    const added = await call('POST', `/groups/${groupId}/holidays`, { cookie: ana, body: { day: '2027-10-07', name: 'Fiesta del pueblo' } });
+    assert.equal(added.status, 201);
+    const again = await call('POST', `/groups/${groupId}/holidays`, { cookie: ana, body: { day: '2027-10-07', name: 'Otra' } });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.message, 'Ese día ya tiene un festivo local');
+    assert.deepEqual(await holidays(carmen, '2027-10-01', '2027-10-31'), ['2027-10-07 local Fiesta del pueblo',
+      '2027-10-09 regional Día de la Comunitat Valenciana', '2027-10-12 national Fiesta Nacional de España']);
+
+    const year = await call('GET', `/groups/${groupId}/holidays?year=2027`, { cookie: ana });
+    assert.equal(year.body.hasOfficialData, true);
+    assert.equal(year.body.official.length, 12);
+    assert.deepEqual(year.body.local.map((h: { name: string }) => h.name), ['Fiesta del pueblo']);
+    assert.equal((await call('GET', `/groups/${groupId}/holidays?year=2030`, { cookie: ana })).body.hasOfficialData, false);
+    assert.equal((await call('GET', `/groups/${groupId}/holidays?year=2027`, { cookie: carmen })).status, 403);
+
+    assert.equal((await call('DELETE', `/groups/${groupId}/holidays/${added.body.id}`, { cookie: ana })).status, 200);
+    assert.equal((await call('DELETE', `/groups/${groupId}/holidays/${added.body.id}`, { cookie: ana })).status, 404);
+  });
+
+  test('al apagarlo dejan de verse', async () => {
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { holidaysVisible: false } });
+    assert.deepEqual(await holidays(carmen, '2027-10-01', '2027-10-31'), []);
   });
 });

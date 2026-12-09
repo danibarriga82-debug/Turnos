@@ -2,6 +2,7 @@ import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, 
 import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
+import { groupHolidays } from './holidays.controller.js';
 import { SHIFT_TYPE_SELECT, type ShiftType } from './shift-types.controller.js';
 import { ZodPipe } from './validation.js';
 
@@ -87,7 +88,9 @@ export class RosterController {
     const types = await this.db.query<ShiftType>(
       `${SHIFT_TYPE_SELECT} WHERE group_id = $1 AND (archived_at IS NULL OR id = ANY ($2::uuid[]))
        ORDER BY kind DESC, sort_order, name`, [groupId, used]);
-    return { from, to, members, placeholders, assignments, types };
+    // Festivos del periodo, si el grupo los marca (H1).
+    const holidays = await groupHolidays(this.db, group, from, to);
+    return { from, to, members, placeholders, assignments, types, holidays };
   }
 
   /** Turno del grupo un día (O2): en «mismo turno para todos» vale para cada miembro sin nada propio ese día. */

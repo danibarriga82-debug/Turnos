@@ -52,6 +52,7 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 | O5 | Los empleados ficticios solo los ve el administrador; los trabajadores no los ven en el cuadrante. | 2026-12-09 |
 | F1 | Cuando alguien no trabaja un día, los compañeros ven «Libre». El administrador puede cambiarlo para que vean el motivo (vacaciones, asuntos propios...), salvo las bajas médicas, que siempre salen como «Libre» para los compañeros. | 2026-12-09 |
 | F3 | Para empezar, solo España y en español: fechas en formato español y festivos de España. La app se prepara para añadir idiomas y países más adelante. | 2026-12-09 |
+| H1 | Festivos: ajuste del grupo «Marcar los festivos», apagado al principio (en ciclos fijos se trabaja igual). Si se activa, el festivo no cambia el cuadrante ni hace libre el día: solo se marca el número del día en rojo y se ve su nombre. El grupo elige su comunidad autónoma (festivos nacionales y autonómicos) y el administrador añade a mano los locales. Amplía F3. | 2026-12-09 |
 
 ## Supuestos de implementación pendientes de confirmar
 
@@ -80,6 +81,11 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 | Al sustituir a un ficticio, lo que tuviera el empleado real en esos días se cambia por lo del ficticio; los días anteriores a la fecha se quedan en el ficticio como historial, y el ficticio queda retirado. | `0010_roster_planning.sql` | «Hereda sus turnos» (O4) sin perder el historial. |
 | Un ficticio retirado a mano conserva sus días ya puestos como historial y ya no se le pueden poner más. | `0010_roster_planning.sql` | Nunca se borra el pasado del cuadrante. |
 | En «mismo turno para todos», los empleados ficticios en uso también reciben el turno del grupo (como los miembros reales); lo que se le pone a uno un día manda ese día. | `0012_shared_placeholders.sql` | Petición del propietario (2026-12-09): ver el ciclo en cada empleado mientras se prepara el cuadrante. |
+| Los festivos nacionales y autonómicos salen de la relación anual del BOE (2026: BOE-A-2025-21667; 2027: BOE-A-2026-21254), guardada en la API. Hay que añadir cada año el siguiente, que el BOE publica en octubre. | `apps/api/src/holidays-es.ts` | Es la fuente oficial; las comunidades cambian sus festivos cada año. |
+| Sin comunidad elegida, solo se marcan los festivos comunes a toda España. | `apps/api/src/holidays-es.ts` | No se adivina la comunidad. |
+| Los festivos insulares de Canarias y el del Valle de Arán no vienen en la tabla del BOE: se añaden como festivos locales. | `apps/api/src/holidays-es.ts` | Dependen de la isla o del territorio, como los locales. |
+| Los festivos los configuran los administradores del grupo; los ven todos sus miembros. Un día tiene como mucho un festivo local. | `0013_holidays.sql` | Mismo criterio que el resto de la configuración del grupo. |
+| En el mes, el número de un festivo va en blanco sobre rojo para que se lea sobre el color de cualquier turno; en la semana y en las tablas, en rojo. Debajo del cuadrante se listan los festivos del periodo. | app móvil | El día ya está pintado del color del turno. |
 | Un ciclo se aplica como mucho a unos tres años de una vez; por defecto, del día de hoy a un año después. El primer día elegido empieza por el primer paso del ciclo. | `0011_roster_patterns.sql` | Límite técnico razonable; se puede volver a aplicar para seguir. |
 | Lo que puso un ciclo anterior se sustituye siempre al aplicar otro; solo se pregunta por los días puestos a mano (o por una solicitud). | `0011_roster_patterns.sql` | P2 habla de los cambios a mano. |
 | Los ciclos solo los ven y gestionan los administradores. Retirar un ciclo no cambia lo que ya puso en el cuadrante. | `0011_roster_patterns.sql` | Nunca se borra el pasado del cuadrante. |

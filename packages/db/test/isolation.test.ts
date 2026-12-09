@@ -721,3 +721,33 @@ describe('Migraciones', () => {
     }
   });
 });
+
+describe('Festivos locales (0013)', () => {
+  // Grupo 2 de A: Ana lo administra; Gema es miembro; Hugo es de la organización pero no del grupo.
+  let gema = '';
+  let hugo = '';
+  const add = (actor: string, day: string) => as(actor, `INSERT INTO group_holidays (organization_id, group_id, day, name)
+                                                        VALUES (${literal(orgA)}, ${literal(group2)}, ${literal(day)}, 'Fiesta del pueblo') RETURNING id`);
+
+  before(async () => {
+    gema = (await asOwner(`SELECT id FROM users WHERE email = 'gema.cuadrante@example.com'`))[0] ?? '';
+    hugo = (await asOwner(`SELECT id FROM users WHERE email = 'hugo.cuadrante@example.com'`))[0] ?? '';
+  });
+
+  test('los añade el administrador y los ven los miembros del grupo, nadie más', async () => {
+    const [id = ''] = await add(ana, '2027-09-20');
+    assert.ok(id);
+    await assert.rejects(add(gema, '2027-09-21'), /row-level security/);
+    await assert.rejects(add(hugo, '2027-09-21'), /row-level security/);
+    await assert.rejects(add(ana, '2027-09-20'), /group_holidays_group_id_day_key/);
+    assert.deepEqual(await as(gema, 'SELECT name FROM group_holidays'), ['Fiesta del pueblo']);
+    assert.deepEqual(await as(hugo, 'SELECT count(*) FROM group_holidays'), ['0']);
+    assert.deepEqual(await as(gema, `DELETE FROM group_holidays WHERE id = ${literal(id)} RETURNING id`), []);
+    assert.deepEqual(await as(ana, `DELETE FROM group_holidays WHERE id = ${literal(id)} RETURNING id`), [id]);
+  });
+
+  test('la comunidad del grupo solo admite los códigos de la app', async () => {
+    await as(ana, `UPDATE groups SET holidays_visible = true, holiday_region = 'MD' WHERE id = ${literal(group2)}`);
+    await assert.rejects(as(ana, `UPDATE groups SET holiday_region = 'XX' WHERE id = ${literal(group2)}`), /check constraint/);
+  });
+});
