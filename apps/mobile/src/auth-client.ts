@@ -20,3 +20,13 @@ export const authClient = createAuthClient({
     emailOTPClient(),
   ],
 });
+
+/**
+ * Cómo lleva la sesión cada llamada a la API. En el teléfono, la cookie se
+ * pone a mano en la cabecera (el llavero no es del navegador). En el panel
+ * web (auth-client.web.ts) la lleva el propio navegador.
+ */
+export async function sessionRequest(): Promise<{ headers: Record<string, string>; credentials: RequestCredentials }> {
+  const cookie = await authClient.getCookie();
+  return { headers: cookie ? { Cookie: cookie } : {}, credentials: 'omit' };
+}

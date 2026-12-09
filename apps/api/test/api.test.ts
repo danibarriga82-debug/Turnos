@@ -51,6 +51,8 @@ async function signUp(email: string, name: string): Promise<string> {
 let ana = '';   // crea la organización A
 let bruno = ''; // no pertenece a A (luego entra como miembro sin administrar)
 let orgA = '';
+/** Dirección del panel web en las pruebas (H2). */
+const WEB = 'http://localhost:8081';
 
 before(async () => {
   await bootstrap({ adminUrl: ADMIN_URL, database: DB, ownerPassword: PASSWORDS.owner, appPassword: PASSWORDS.app, authPassword: PASSWORDS.auth });
@@ -61,7 +63,8 @@ before(async () => {
     databaseAuthUrl: withCredentials(ADMIN_URL, AUTH_ROLE, PASSWORDS.auth, DB),
     authSecret: randomBytes(32).toString('hex'),
     authBaseUrl: ORIGIN,
-    trustedOrigins: ['turnos://'],
+    trustedOrigins: ['turnos://', WEB],
+    webOrigins: [WEB],
   };
   app = await createApp(config, { logger: false, mailer: { send: async (mail) => { outbox.push(mail); } } });
   await app.listen(0, '127.0.0.1');
@@ -86,6 +89,29 @@ describe('Autenticación', () => {
     assert.equal((await call('GET', '/me')).status, 401);
     assert.equal((await call('GET', '/organizations')).status, 401);
     assert.equal((await call('GET', '/me', { cookie: 'better-auth.session_token=falsa' })).status, 401);
+  });
+
+  test('el panel web puede llamar a la API con su sesión; otras webs no (H2)', async () => {
+    const preflight = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { Origin: WEB, 'Access-Control-Request-Method': 'GET' } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), WEB);
+    assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+    const health = await fetch(`${base}/health`, { headers: { Origin: WEB } });
+    assert.equal(health.headers.get('access-control-allow-origin'), WEB);
+    const other = await fetch(`${base}/health`, { headers: { Origin: 'http://otra-web.example' } });
+    assert.equal(other.headers.get('access-control-allow-origin'), null);
+    // Iniciar sesión desde el panel web (Better Auth comprueba el origen).
+    const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
+      method: 'POST', headers: { Origin: WEB, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'ana@example.com', password: 'contraseña-de-prueba' }),
+    });
+    assert.equal(signIn.status, 200);
+    assert.equal(signIn.headers.get('access-control-allow-origin'), WEB);
+    const evil = await fetch(`${base}/api/auth/sign-in/email`, {
+      method: 'POST', headers: { Origin: 'http://otra-web.example', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'ana@example.com', password: 'contraseña-de-prueba' }),
+    });
+    assert.equal(evil.status, 403);
   });
 
   test('con sesión, /me devuelve a la persona', async () => {
@@ -746,7 +772,7 @@ describe('Festivos (F3, H1)', () => {
   });
 });
 
-describe('Descansos y horas (B2) y abreviaturas (A1)', () => {
+describe('Descansos y horas (B2) y abreviaturas (V3)', () => {
   // Grupo 1 de A: Ana lo administra; Carmen es trabajadora.
   let carmen = '';
   let groupId = '';
@@ -768,7 +794,7 @@ describe('Descansos y horas (B2) y abreviaturas (A1)', () => {
     await call('PUT', `/groups/${groupId}/roster/${carmenId}/2028-01-04`, { cookie: ana, body: { shiftTypeIds: [ids['Temprano']] } });
   });
 
-  test('si dos abreviaturas coinciden, pasan a tres letras (A1)', async () => {
+  test('si dos abreviaturas coinciden, pasan a tres letras (V3)', async () => {
     const types = (await call('GET', `/groups/${groupId}/shift-types`, { cookie: carmen })).body as { name: string; abbr: string }[];
     const abbr = (name: string) => types.find((t) => t.name === name)?.abbr;
     assert.equal(abbr('Temprano'), 'Te');

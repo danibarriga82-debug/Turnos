@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 /**
  * Dirección de la API.
@@ -7,10 +8,14 @@ import Constants from 'expo-constants';
  * 2. Si no, en desarrollo se deduce de la dirección del ordenador que sirve
  *    la app a Expo Go (la misma IP, puerto 3000). Así el iPhone encuentra la
  *    API de tu PC en la red local sin configurar nada.
+ * 3. En el panel web, el mismo ordenador que sirve la página, puerto 3000.
  */
 function resolveApiUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, '');
+
+  // Panel web (H2): la API está en el mismo ordenador que sirve la página, en el puerto 3000.
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.protocol}//${window.location.hostname}:3000`;
 
   const hostUri = Constants.expoConfig?.hostUri; // p. ej. "192.168.1.20:8081"
   const host = hostUri?.split(':')[0];

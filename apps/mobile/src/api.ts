@@ -1,4 +1,4 @@
-import { authClient } from './auth-client';
+import { sessionRequest } from './auth-client';
 import { API_URL } from './config';
 
 export type OrganizationRole = 'org_admin' | 'member';
@@ -57,7 +57,7 @@ export interface ShiftType {
   /** Ausencia de la lista fija: se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
-  /** Abreviatura para las casillas, distinta de las demás del grupo (A1): «Ma», o «Mañ» y «Mar» si chocan. */
+  /** Abreviatura para las casillas, distinta de las demás del grupo (V3): «Ma», o «Mañ» y «Mar» si chocan. */
   abbr: string;
 }
 export type ShiftTypeInput = {
@@ -121,18 +121,17 @@ export class ApiError extends Error {
   }
 }
 
-/** Llama a la API con la sesión guardada en el teléfono. */
+/** Llama a la API con la sesión (la del teléfono o la del navegador). */
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const cookie = await authClient.getCookie();
-  const headers: Record<string, string> = {};
-  if (cookie) headers.Cookie = cookie;
+  const session = await sessionRequest();
+  const headers: Record<string, string> = { ...session.headers };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   const res = await fetch(`${API_URL}${path}`, {
     method,
     headers,
     body: body === undefined ? null : JSON.stringify(body),
-    credentials: 'omit', // la cookie va a mano en la cabecera
+    credentials: session.credentials,
   });
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {

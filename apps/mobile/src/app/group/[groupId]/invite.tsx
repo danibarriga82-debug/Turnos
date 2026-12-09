@@ -1,7 +1,8 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Share, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Share, Text, View } from 'react-native';
+import { showAlert } from '../../../alert';
 import QRCode from 'react-native-qrcode-svg';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
@@ -25,13 +26,20 @@ export default function InviteScreen() {
 
   function share() {
     if (!data) return;
-    void Share.share({
-      message: `Te invito al grupo «${data.group.name}» en Turnos.\nAbre este enlace: ${link}\nO escribe este código en la app: ${data.invitation.token}`,
-    });
+    const message = `Te invito al grupo «${data.group.name}» en Turnos.\nAbre este enlace: ${link}\nO escribe este código en la app: ${data.invitation.token}`;
+    // Panel web (H2): en el ordenador casi nunca se puede «compartir»; se copia el mensaje.
+    if (Platform.OS === 'web' && typeof navigator.share !== 'function') {
+      navigator.clipboard.writeText(message).then(
+        () => showAlert('Copiado', 'El mensaje con el enlace está copiado: pégalo en WhatsApp, en un correo...'),
+        () => showAlert('No se ha podido copiar', message),
+      );
+      return;
+    }
+    void Share.share({ message });
   }
 
   function confirmRevoke() {
-    Alert.alert('Desactivar el enlace', 'El enlace y el QR actuales dejarán de funcionar. Se creará uno nuevo.', [
+    showAlert('Desactivar el enlace', 'El enlace y el QR actuales dejarán de funcionar. Se creará uno nuevo.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Desactivar', style: 'destructive', onPress: revoke },
     ]);

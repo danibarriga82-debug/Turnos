@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftType } from '../../../../api';
 import { Screen } from '../../../../Screen';
 import { SHIFT_COLORS, hoursLabel, normalizeTime } from '../../../../shift-types';
@@ -89,7 +90,7 @@ export default function ShiftTypeScreen() {
   }
 
   function confirmArchive() {
-    Alert.alert(
+    showAlert(
       `¿Retirar «${current?.name}»?`,
       'Dejará de ofrecerse al hacer el cuadrante. Los días que ya lo tienen no cambian. Puedes volver a activarlo cuando quieras.',
       [{ text: 'Cancelar', style: 'cancel' }, { text: 'Retirar', style: 'destructive', onPress: () => setArchived(true) }],

@@ -64,7 +64,7 @@ export interface ShiftType {
   /** Ausencia de la lista fija (T2): se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
-  /** Abreviatura para las casillas del cuadrante, distinta de las demás del grupo (A1). */
+  /** Abreviatura para las casillas del cuadrante, distinta de las demás del grupo (V3). */
   abbr: string;
 }
 
@@ -75,7 +75,7 @@ export const SHIFT_TYPE_SELECT = `SELECT id, kind, name, color,
   FROM shift_types`;
 
 /**
- * Añade a cada tipo su abreviatura (A1), calculada con todos los tipos del
+ * Añade a cada tipo su abreviatura (V3), calculada con todos los tipos del
  * grupo para que sea la misma en cualquier pantalla.
  */
 export async function withAbbreviations(db: DbService, groupId: string, rows: Omit<ShiftType, 'abbr'>[]): Promise<ShiftType[]> {

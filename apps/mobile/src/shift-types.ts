@@ -27,7 +27,7 @@ export function hoursLabel(type: Pick<ShiftType, 'startsAt' | 'endsAt'> & Partia
 
 /**
  * Abreviatura de un tipo en las casillas: la que manda la API, que no se
- * repite dentro del grupo (A1); si no llega, la de dos letras.
+ * repite dentro del grupo (V3); si no llega, la de dos letras.
  */
 export function abbrOf(type: Pick<ShiftType, 'name'> & { abbr?: string }): string {
   return type.abbr || shortLabel(type.name);

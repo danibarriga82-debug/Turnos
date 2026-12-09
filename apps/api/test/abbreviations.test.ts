@@ -7,7 +7,7 @@ const abbr = (...names: string[]) => {
   return names.map((_, i) => map.get(String(i)));
 };
 
-test('sin choques, dos letras (A1)', () => {
+test('sin choques, dos letras (V3)', () => {
   assert.deepEqual(abbr('Mañana', 'Tarde', 'Noche', 'Libre', 'Vacaciones', 'Asuntos propios', 'Baja médica', 'Saliente'),
     ['Ma', 'Ta', 'No', 'Li', 'Va', 'AP', 'BM', 'Sa']);
 });

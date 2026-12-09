@@ -1,3 +1,5 @@
+import { networkInterfaces } from 'node:os';
+
 /** Configuración de la API, leída de variables de entorno (ver .env.example). */
 export interface ApiConfig {
   port: number;
@@ -11,6 +13,11 @@ export interface ApiConfig {
   authBaseUrl: string;
   /** Orígenes de confianza adicionales (esquema de la app, panel web). */
   trustedOrigins: string[];
+  /**
+   * Direcciones desde las que el panel web (la app en el navegador) puede
+   * llamar a la API con la sesión (CORS). También son de confianza para Better Auth.
+   */
+  webOrigins: string[];
   google?: { clientId: string; clientSecret: string };
   apple?: { clientId: string; clientSecret: string; appBundleIdentifier?: string };
   /** Envío de correo (códigos para recuperar la contraseña). Sin él, en desarrollo se escriben en la consola. */
@@ -44,8 +51,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     databaseAuthUrl: required('DATABASE_AUTH_URL'),
     authSecret,
     authBaseUrl: required('BETTER_AUTH_URL'),
-    trustedOrigins: (env.TRUSTED_ORIGINS ?? 'turnos://').split(',').map((o) => o.trim()).filter(Boolean),
+    trustedOrigins: [],
+    webOrigins: env.WEB_ORIGINS ? list(env.WEB_ORIGINS) : devWebOrigins(),
   };
+  config.trustedOrigins = [...list(env.TRUSTED_ORIGINS ?? 'turnos://'), ...config.webOrigins];
 
   if (env.SMTP_USER) {
     config.smtp = {
@@ -68,4 +77,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     if (env.APPLE_APP_BUNDLE_IDENTIFIER) config.apple.appBundleIdentifier = env.APPLE_APP_BUNDLE_IDENTIFIER;
   }
   return config;
+}
+
+const list = (text: string) => text.split(',').map((o) => o.trim()).filter(Boolean);
+
+/**
+ * En desarrollo, sin WEB_ORIGINS: el panel web que sirve Expo (puerto 8081)
+ * en este ordenador, por localhost o por su IP de la red local.
+ */
+function devWebOrigins(): string[] {
+  const lan = Object.values(networkInterfaces()).flat()
+    .filter((a) => a && a.family === 'IPv4' && !a.internal)
+    .map((a) => a!.address);
+  return ['localhost', '127.0.0.1', ...lan].map((host) => `http://${host}:8081`);
 }

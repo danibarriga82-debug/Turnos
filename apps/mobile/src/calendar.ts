@@ -111,3 +111,11 @@ export function fromSpanishDate(text: string): string | null {
   if (date.getMonth() !== m - 1 || date.getDate() !== d) return null;
   return keyOf(date);
 }
+
+/**
+ * Primera letra en mayúscula: «diciembre de 2026» → «Diciembre de 2026».
+ * (El estilo textTransform: 'capitalize' pone mayúscula a cada palabra.)
+ */
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

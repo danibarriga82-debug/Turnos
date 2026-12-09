@@ -1,9 +1,10 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
   // Ver Screen.tsx: el hueco de arriba lo calcula el sistema.
   screen: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 24, gap: 12 },
+  // En el panel web (H2) el contenido no pasa de 960 px de ancho y va centrado.
+  content: { padding: 24, gap: 12, ...(Platform.OS === 'web' ? { width: '100%', maxWidth: 960, alignSelf: 'center' } : null) },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 28, fontWeight: '700' },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 8 },

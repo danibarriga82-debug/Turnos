@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
 
@@ -11,6 +11,18 @@ import { styles } from '../styles';
  * organizaciones), en lugar de a la primera que encuentre.
  */
 export const unstable_settings = { anchor: 'index' };
+
+// Panel web (H2): la página está en español y el navegador no debe traducirla.
+// Sin esto Expo la marca como inglés, el traductor del navegador salta y
+// cambia las abreviaturas («Ta», de Tarde, salía como «thank»).
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  document.documentElement.lang = 'es';
+  document.documentElement.setAttribute('translate', 'no');
+  const meta = document.createElement('meta');
+  meta.name = 'google';
+  meta.content = 'notranslate';
+  document.head.appendChild(meta);
+}
 
 /**
  * Navegación de la app. Sin sesión solo se ven «sign-in», «recuperar» y «unirse»

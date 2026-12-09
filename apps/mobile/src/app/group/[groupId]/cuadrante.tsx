@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { showAlert } from '../../../alert';
 import { api, errorMessage, type GroupSettings, type Holiday, type RestWarning, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
 import { authClient } from '../../../auth-client';
 import {
-  MONTHS, WEEKDAYS, addDays, dayTitle, daysBetween, fromSpanishDate, movePeriod, periodOf, toSpanishDate, todayKey,
+  MONTHS, WEEKDAYS, addDays, capitalize, dayTitle, daysBetween, fromSpanishDate, movePeriod, periodOf, toSpanishDate, todayKey,
   type CalendarDay, type PeriodMode,
 } from '../../../calendar';
 import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
@@ -70,7 +71,7 @@ export default function RosterScreen() {
           <Text style={local.arrowText}>‹</Text>
         </Pressable>
         <Pressable style={styles.flex} onPress={() => setAnchor(todayKey())} accessibilityLabel="Volver a hoy">
-          <Text style={[styles.section, local.periodTitle]}>{period.title}</Text>
+          <Text style={[styles.section, local.periodTitle]}>{capitalize(period.title)}</Text>
         </Pressable>
         <Pressable onPress={() => setAnchor(movePeriod(mode, anchor, 1))} style={local.arrow} accessibilityLabel="Siguiente">
           <Text style={local.arrowText}>›</Text>
@@ -601,7 +602,7 @@ function DayList({ day, members, cell, canEdit, onClose, onPick }: {
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { textTransform: 'capitalize' }]}>{dayTitle(day)}</Text>
+        <Text style={styles.title}>{capitalize(dayTitle(day))}</Text>
         <HolidayName day={day} />
         {members.length === 0 && <Text style={styles.hint}>{EMPTY_GROUP}</Text>}
         {members.map((m) => {
@@ -719,7 +720,7 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
     if (!who) return setError('Elige quién lo sustituye');
     if (!day) return setError('Escribe la fecha así: 15/03/2027');
     const person = members.find((m) => m.id === who)?.name ?? '';
-    Alert.alert(`¿Sustituir a «${placeholder.name}» por ${person}?`,
+    showAlert(`¿Sustituir a «${placeholder.name}» por ${person}?`,
       `${person} se queda con sus turnos desde el ${from}. Lo que tuviera esos días se cambia por lo del ficticio.`,
       [{ text: 'Cancelar', style: 'cancel' }, { text: 'Sustituir', onPress: () => run(() => api.replacePlaceholder(groupId, placeholder.id, who, day)) }]);
   };
@@ -757,7 +758,7 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
         )}
 
         {error && <Text style={styles.error}>{error}</Text>}
-        <Pressable disabled={busy} onPress={() => Alert.alert(`¿Retirar a «${placeholder.name}»?`, 'Deja de usarse. Sus días ya puestos se conservan como historial.',
+        <Pressable disabled={busy} onPress={() => showAlert(`¿Retirar a «${placeholder.name}»?`, 'Deja de usarse. Sus días ya puestos se conservan como historial.',
           [{ text: 'Cancelar', style: 'cancel' }, { text: 'Retirar', style: 'destructive', onPress: () => run(() => api.updatePlaceholder(groupId, placeholder.id, { archived: true })) }])}>
           <Text style={[styles.link, styles.danger]}>Retirar</Text>
         </Pressable>
@@ -814,7 +815,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, settings, onClo
       const warning = settings.restCheck ? await restWarningFor(groupId, editing, settings) : null;
       onSaved();
       // B2: avisa, pero lo guardado se queda. iOS no abre la alerta mientras la hoja se cierra.
-      if (warning) setTimeout(() => Alert.alert('Aviso de descanso', `${warning}\n\nSe ha guardado igualmente.`), 450);
+      if (warning) setTimeout(() => showAlert('Aviso de descanso', `${warning}\n\nSe ha guardado igualmente.`), 450);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -843,7 +844,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, settings, onClo
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{dayTitle(editing.day)}</Text>
+        <Text style={styles.title}>{capitalize(dayTitle(editing.day))}</Text>
         <HolidayName day={editing.day} />
         <Text style={styles.subtitle}>{editing.name}</Text>
         {allowMix && <Text style={styles.hint}>Puedes elegir un turno y una ausencia a la vez.</Text>}
@@ -972,9 +973,8 @@ const local = StyleSheet.create({
   // Mitad del día: la abreviatura va un poco abajo para no tapar el número, que está arriba.
   half: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 14, paddingHorizontal: 1, overflow: 'hidden' },
   halfLabel: { fontSize: 14, fontWeight: '700' },
-  capitalize: { textTransform: 'capitalize' },
   fitColumn: { flex: 1, alignItems: 'center' },
-  periodTitle: { textAlign: 'center', marginTop: 0, textTransform: 'capitalize' },
+  periodTitle: { textAlign: 'center', marginTop: 0 },
   todayText: { color: '#1f6feb', fontWeight: '700' },
   weekDayLabel: { width: 32, alignItems: 'center' },
   weekDayNumber: { fontSize: 18, fontWeight: '600', color: '#333' },

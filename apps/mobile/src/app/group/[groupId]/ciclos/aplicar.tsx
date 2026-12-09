@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { showAlert } from '../../../../alert';
 import { api, errorMessage, type PatternTarget } from '../../../../api';
 import { addDays, fromSpanishDate, toSpanishDate, todayKey } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
@@ -45,7 +46,7 @@ export default function ApplyPatternScreen() {
     setBusy(true);
     try {
       const { filled } = await api.applyPattern(groupId, pattern.id, chosen!.value, start, end, keepManual);
-      Alert.alert('Listo', `Se han rellenado ${filled} días de ${chosen!.name}.`, [{ text: 'Vale', onPress: () => router.back() }]);
+      showAlert('Listo', `Se han rellenado ${filled} días de ${chosen!.name}.`, [{ text: 'Vale', onPress: () => router.back() }]);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -65,7 +66,7 @@ export default function ApplyPatternScreen() {
       const { conflicts } = await api.previewPattern(groupId, pattern.id, chosen.value, startDay, endDay);
       setBusy(false);
       if (conflicts === 0) return apply(true, startDay, endDay);
-      Alert.alert(
+      showAlert(
         `Hay ${conflicts} ${conflicts === 1 ? 'día cambiado' : 'días cambiados'} a mano`,
         'En ese periodo hay días que pusiste a mano. ¿Qué hago con ellos?',
         [

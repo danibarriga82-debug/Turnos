@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { fromSpanishDate } from '../../../calendar';
 import { HOLIDAY_RED, REGIONS, SCOPE_LABEL, holidayDate, regionName } from '../../../holidays';
@@ -93,7 +94,7 @@ export default function HolidaysScreen() {
             <Text style={styles.hint}>{SCOPE_LABEL[h.scope]}</Text>
           </View>
           {h.id && (
-            <Pressable accessibilityLabel={`Quitar ${h.name}`} onPress={() => Alert.alert(`¿Quitar «${h.name}»?`, undefined, [
+            <Pressable accessibilityLabel={`Quitar ${h.name}`} onPress={() => showAlert(`¿Quitar «${h.name}»?`, undefined, [
               { text: 'Cancelar', style: 'cancel' },
               { text: 'Quitar', style: 'destructive', onPress: () => void run(() => api.removeHoliday(groupId, h.id!)) },
             ])}>

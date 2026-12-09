@@ -1,5 +1,5 @@
 // Abreviaturas de los turnos y ausencias de un grupo para las casillas del
-// cuadrante (decisión A1). Normalmente dos letras: «Ma» (Mañana), «AP»
+// cuadrante (decisión V3). Normalmente dos letras: «Ma» (Mañana), «AP»
 // (Asuntos propios). Si dos coinciden, las que chocan pasan a tres letras
 // para no distinguirlas solo por el color: «Mañ» y «Mar», «APr» y «APe».
 

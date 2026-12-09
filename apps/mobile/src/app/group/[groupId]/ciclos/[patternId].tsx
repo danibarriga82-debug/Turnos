@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftType } from '../../../../api';
 import { Screen } from '../../../../Screen';
 import { ShiftChip } from '../../../../ShiftChip';
@@ -100,7 +101,7 @@ export default function PatternScreen() {
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{isNew ? 'Crear ciclo' : 'Guardar'}</Text>}
       </Pressable>
       {!isNew && (
-        <Pressable disabled={busy} onPress={() => Alert.alert(`¿Retirar «${name}»?`, 'Deja de estar en la lista. Lo que ya puso en el cuadrante no cambia.',
+        <Pressable disabled={busy} onPress={() => showAlert(`¿Retirar «${name}»?`, 'Deja de estar en la lista. Lo que ya puso en el cuadrante no cambia.',
           [{ text: 'Cancelar', style: 'cancel' }, { text: 'Retirar', style: 'destructive', onPress: () => run(() => api.updatePattern(groupId, patternId, { archived: true })) }])}>
           <Text style={[styles.link, styles.danger]}>Retirar</Text>
         </Pressable>
