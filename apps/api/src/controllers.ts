@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import type { OrganizationRole } from '@turnos/domain';
 import { AccessService } from './access.js';
 import { CurrentUser, Public } from './auth/auth.guard.js';
@@ -51,6 +51,20 @@ export class OrganizationsController {
   async create(@Body(new ZodPipe(NameInput)) body: NameInput) {
     const [row] = await this.db.query<{ id: string }>('SELECT app.create_organization($1) AS id', [body.name]);
     return { id: row?.id, name: body.name, role: 'org_admin' as const };
+  }
+
+  /**
+   * Borrar la organización (A6): solo su administrador. Se borra con sus
+   * miembros, sus grupos y todo lo de ellos; queda el registro de auditoría.
+   * No se puede deshacer.
+   */
+  @Delete(':orgId')
+  async remove(@Param('orgId', ParseUUIDPipe) orgId: string) {
+    const actor = await this.access.organizationActor(orgId);
+    this.access.require(actor, 'organization.delete', 'Solo el administrador de la organización puede borrarla');
+    const rows = await this.db.query('DELETE FROM organizations WHERE id = $1 RETURNING id', [orgId]);
+    if (rows.length === 0) throw new NotFoundException('Organización no encontrada');
+    return { deleted: true };
   }
 
   @Get(':orgId/groups')

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
-  Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post,
+  Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService } from './access.js';
@@ -52,10 +52,25 @@ export class GroupsController {
         grantInvite: this.access.can(group, 'invitation.grant'),
         viewMembers: this.access.can(group, 'member.view_list'),
         configure: this.access.can(group, 'group.configure'),
+        delete: this.access.can(group, 'group.delete'),
         editRoster: this.access.can(group, 'calendar.edit'),
         viewCollectiveRoster: this.access.can(group, 'calendar.view_collective'),
       },
     };
+  }
+
+  /**
+   * Borrar el grupo (A5): solo el administrador de la organización. Se borra
+   * todo lo del grupo (cuadrante, turnos, ciclos, festivos, invitaciones);
+   * queda el registro de auditoría. No se puede deshacer.
+   */
+  @Delete()
+  async remove(@Param('groupId', ParseUUIDPipe) groupId: string) {
+    const group = await this.access.group(groupId);
+    this.access.require(group, 'group.delete', 'Solo el administrador de la organización puede borrar un grupo');
+    const rows = await this.db.query(`DELETE FROM groups WHERE id = $1 RETURNING id`, [groupId]);
+    if (rows.length === 0) throw new NotFoundException('Grupo no encontrado');
+    return { deleted: true };
   }
 
   /** Configuración del grupo: lista de miembros (I9), cuadrante colectivo (C5), motivo de las ausencias (F1) y turno con ausencia el mismo día (C4). */

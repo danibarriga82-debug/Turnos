@@ -1,6 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { api } from '../../../api';
+import { showAlert } from '../../../alert';
+import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 import { Screen } from '../../../Screen';
@@ -11,7 +13,29 @@ const ROLE_LABEL = { admin: 'Administrador del grupo', worker: 'Trabajador' } as
 export default function GroupScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const router = useRouter();
-  const { data: group, error } = useLoad(() => api.group(groupId), [groupId]);
+  const { data: group, error, setError } = useLoad(() => api.group(groupId), [groupId]);
+  const [deleting, setDeleting] = useState(false);
+
+  /** Borrar el grupo (A5), tras avisar de que no se puede deshacer. */
+  function confirmDelete() {
+    if (!group) return;
+    showAlert(
+      `¿Borrar el grupo «${group.name}»?`,
+      'Se borrará todo lo del grupo: el cuadrante, los turnos y ausencias, los ciclos, los festivos y las invitaciones. Sus miembros dejarán de verlo.\n\nNo se puede deshacer.',
+      [{ text: 'Cancelar', style: 'cancel' }, { text: 'Borrar el grupo', style: 'destructive', onPress: () => void remove() }],
+    );
+  }
+
+  async function remove() {
+    setDeleting(true);
+    try {
+      await api.deleteGroup(groupId);
+      router.back(); // vuelve a la lista de grupos, que se recarga sola
+    } catch (e) {
+      setError(errorMessage(e));
+      setDeleting(false);
+    }
+  }
 
   const go = (screen: 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante') =>
     router.push({ pathname: `/group/[groupId]/${screen}`, params: { groupId } });
@@ -50,6 +74,11 @@ export default function GroupScreen() {
           {group.permissions.viewMembers && (
             <Pressable style={styles.button} onPress={() => go('members')}>
               <Text style={styles.buttonText}>{group.permissions.grantInvite ? 'Miembros y permisos' : 'Miembros del grupo'}</Text>
+            </Pressable>
+          )}
+          {group.permissions.delete && (
+            <Pressable style={{ marginTop: 32 }} onPress={confirmDelete} disabled={deleting} accessibilityRole="button">
+              {deleting ? <ActivityIndicator /> : <Text style={[styles.link, styles.danger]}>Borrar el grupo</Text>}
             </Pressable>
           )}
         </>

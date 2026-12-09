@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 import { api, errorMessage } from '../api';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
+import { ListCard } from '../ListCard';
 import { useLoad } from '../useLoad';
 import { Screen } from '../Screen';
 
@@ -40,10 +41,8 @@ export default function HomeScreen() {
       <Text style={styles.section}>Tus organizaciones</Text>
       {me?.organizations.length === 0 && <Text style={styles.hint}>Aún no perteneces a ninguna organización.</Text>}
       {me?.organizations.map((item) => (
-        <Pressable key={item.id} style={styles.row} onPress={() => router.push({ pathname: '/org/[orgId]', params: { orgId: item.id, name: item.name } })}>
-          <Text style={styles.rowTitle}>{item.name}</Text>
-          <Text style={styles.hint}>{ROLE_LABEL[item.role]}</Text>
-        </Pressable>
+        <ListCard key={item.id} title={item.name} detail={ROLE_LABEL[item.role]}
+          onPress={() => router.push({ pathname: '/org/[orgId]', params: { orgId: item.id, name: item.name } })} />
       ))}
 
       <Link href="/unirse" style={styles.link}>Tengo un código de invitación</Link>

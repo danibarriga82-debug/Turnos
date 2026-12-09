@@ -55,6 +55,8 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 | H1 | Festivos: ajuste del grupo «Marcar los festivos», apagado al principio (en ciclos fijos se trabaja igual). Si se activa, el festivo no cambia el cuadrante ni hace libre el día: solo se marca el número del día en rojo y se ve su nombre. El grupo elige su comunidad autónoma (festivos nacionales y autonómicos) y el administrador añade a mano los locales. Amplía F3. | 2026-12-09 |
 | V3 | En las casillas del cuadrante, cada turno o ausencia lleva una abreviatura de dos letras. Si dos coinciden dentro del grupo, esas pasan a tres letras para distinguirlas sin depender del color (por ejemplo, «Mañ» y «Man»; «APr» y «APe»). | 2026-12-09 |
 | H2 | Panel web: la misma app se abre en el navegador del ordenador (Expo para web), con las mismas pantallas adaptadas a pantalla grande. Lo que se añada sale a la vez en el móvil y en la web. | 2026-12-10 |
+| A5 | Borrar un grupo: solo el administrador de la organización, desde la pantalla del grupo y tras un aviso. Se borra todo lo del grupo (cuadrante, turnos y ausencias, ciclos, festivos e invitaciones) y no se puede deshacer; queda el registro de auditoría. | 2026-12-09 |
+| A6 | Borrar una organización: solo su administrador, desde la pantalla de la organización y tras un aviso. Se borra con sus miembros, sus grupos y todo lo de ellos, y no se puede deshacer; queda el registro de auditoría. | 2026-12-09 |
 
 ## Supuestos de implementación pendientes de confirmar
 

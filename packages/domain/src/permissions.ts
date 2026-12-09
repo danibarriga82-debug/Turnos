@@ -12,8 +12,10 @@ export type AccessMode = 'read_only' | 'requests';
 /** Acciones de la organización. Solo el administrador de organización. */
 export const ORGANIZATION_ACTIONS = [
   'organization.configure',
+  'organization.delete', // borrar la organización con todo lo suyo (decisión A6)
   'organization.members.manage',
   'group.create',
+  'group.delete', // borrar un grupo con todo lo suyo (decisión A5)
   'billing.manage', // plan de empresa (decisión G1)
 ] as const;
 

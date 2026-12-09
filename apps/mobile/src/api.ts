@@ -16,6 +16,8 @@ export interface Group {
   permissions: {
     invite: boolean; revokeInvitation: boolean; resolveJoinRequests: boolean; grantInvite: boolean;
     viewMembers: boolean; configure: boolean;
+    /** Borrar el grupo (A5): solo el administrador de la organización. */
+    delete: boolean;
     editRoster: boolean; viewCollectiveRoster: boolean;
   };
 }
@@ -148,7 +150,9 @@ export const api = {
   createOrganization: (name: string) => request<Organization>('POST', '/organizations', { name }),
   groups: (orgId: string) => request<GroupSummary[]>('GET', `/organizations/${orgId}/groups`),
   createGroup: (orgId: string, name: string) => request<GroupSummary>('POST', `/organizations/${orgId}/groups`, { name }),
+  deleteOrganization: (orgId: string) => request<{ deleted: boolean }>('DELETE', `/organizations/${orgId}`),
   group: (groupId: string) => request<Group>('GET', `/groups/${groupId}`),
+  deleteGroup: (groupId: string) => request<{ deleted: boolean }>('DELETE', `/groups/${groupId}`),
   invitation: (groupId: string) => request<Invitation>('GET', `/groups/${groupId}/invitation`),
   revokeInvitation: (groupId: string) => request<{ revoked: boolean }>('POST', `/groups/${groupId}/invitation/revoke`),
   joinRequests: (groupId: string) => request<JoinRequest[]>('GET', `/groups/${groupId}/join-requests`),

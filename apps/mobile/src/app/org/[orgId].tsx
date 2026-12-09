@@ -1,8 +1,10 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput } from 'react-native';
+import { showAlert } from '../../alert';
 import { api, errorMessage } from '../../api';
 import { styles } from '../../styles';
+import { ListCard } from '../../ListCard';
 import { useLoad } from '../../useLoad';
 import { Screen } from '../../Screen';
 
@@ -16,6 +18,28 @@ export default function OrganizationScreen() {
   }, [orgId]);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
+
+  /** Borrar la organización (A6), tras avisar de que no se puede deshacer. */
+  function confirmDelete() {
+    const groups = data?.groups.length ?? 0;
+    const what = groups === 0 ? '' : groups === 1 ? ' y su grupo' : ` y sus ${groups} grupos`;
+    showAlert(
+      `¿Borrar la organización «${name ?? ''}»${what}?`,
+      'Se borrará todo: sus grupos con sus cuadrantes, turnos y ausencias, ciclos, festivos e invitaciones. Sus miembros dejarán de verla.\n\nNo se puede deshacer.',
+      [{ text: 'Cancelar', style: 'cancel' }, { text: 'Borrar la organización', style: 'destructive', onPress: () => void remove() }],
+    );
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await api.deleteOrganization(orgId);
+      router.back(); // vuelve al inicio, que se recarga solo
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
 
   async function createGroup() {
     setBusy(true);
@@ -39,9 +63,7 @@ export default function OrganizationScreen() {
       <Text style={styles.section}>Grupos</Text>
       {data?.groups.length === 0 && <Text style={styles.hint}>Todavía no hay grupos.</Text>}
       {data?.groups.map((item) => (
-        <Pressable key={item.id} style={styles.row} onPress={() => router.push({ pathname: '/group/[groupId]', params: { groupId: item.id } })}>
-          <Text style={styles.rowTitle}>{item.name}</Text>
-        </Pressable>
+        <ListCard key={item.id} title={item.name} onPress={() => router.push({ pathname: '/group/[groupId]', params: { groupId: item.id } })} />
       ))}
 
       {data?.isAdmin && (
@@ -50,6 +72,9 @@ export default function OrganizationScreen() {
           <TextInput style={styles.input} placeholder="Nombre del grupo" value={newName} onChangeText={setNewName} />
           <Pressable style={styles.button} onPress={createGroup} disabled={busy || !newName.trim()}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Crear grupo</Text>}
+          </Pressable>
+          <Pressable style={{ marginTop: 32 }} onPress={confirmDelete} disabled={busy} accessibilityRole="button">
+            <Text style={[styles.link, styles.danger]}>Borrar la organización</Text>
           </Pressable>
         </>
       )}
