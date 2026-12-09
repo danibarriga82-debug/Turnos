@@ -16,9 +16,17 @@ export interface Group {
   permissions: {
     invite: boolean; revokeInvitation: boolean; resolveJoinRequests: boolean; grantInvite: boolean;
     viewMembers: boolean; configure: boolean;
+    editRoster: boolean; viewCollectiveRoster: boolean;
   };
 }
-export interface GroupSettings { membersVisibleToWorkers: boolean }
+export interface GroupSettings {
+  membersVisibleToWorkers: boolean;   // I9
+  collectiveRosterVisible: boolean;   // C5
+  absenceReasonVisible: boolean;      // F1
+  shiftAndAbsenceSameDay: boolean;    // C4
+  /** O2: 'shared' = mismo turno para todos; 'individual' = turnos distintos. */
+  rosterMode: 'individual' | 'shared';
+}
 export interface Invitation { token: string; createdAt: string }
 export interface InvitationPreview {
   groupId: string; groupName: string; organizationName: string; alreadyMember: boolean; requestPending: boolean;
@@ -26,6 +34,56 @@ export interface InvitationPreview {
 export interface JoinRequest { id: string; userId: string; name: string; email: string; createdAt: string }
 /** Correo, modalidad y permiso de invitar solo llegan a los administradores. */
 export interface Member { id: string; name: string; role: GroupRole; email?: string; accessMode?: string; canInvite?: boolean }
+
+/** Tipo de turno o de ausencia de un grupo (B1, T1, T2). */
+export interface ShiftType {
+  id: string;
+  kind: 'shift' | 'absence';
+  name: string;
+  color: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  /** Segundo tramo del horario partido (C1). */
+  startsAt2: string | null;
+  endsAt2: string | null;
+  isHealth: boolean;
+  /** Ausencia de la lista fija: se modifica, pero no se retira. */
+  fixed: boolean;
+  archived: boolean;
+}
+export type ShiftTypeInput = {
+  kind: 'shift' | 'absence'; name: string; color: string;
+  startsAt: string | null; endsAt: string | null;
+  startsAt2: string | null; endsAt2: string | null; isHealth: boolean;
+};
+
+/** Lo que tiene una persona un día. Un día sin nada es Libre (C2). */
+/**
+ * De quién es: una persona (userId), un empleado ficticio (placeholderId, O4) o
+ * el grupo entero (los dos nulos: el «turno del grupo», O2).
+ */
+export interface RosterAssignment {
+  userId: string | null;
+  placeholderId: string | null;
+  day: string;
+  shiftTypeId: string;
+  source: 'personal' | 'group' | 'placeholder' | 'plan';
+}
+export interface Placeholder { id: string; name: string; archived: boolean }
+/** Ciclo guardado del grupo (P4): secuencia de tipos que se repite en bucle. */
+export interface Pattern { id: string; name: string; steps: string[] }
+/** A quién se aplica un ciclo (P3). */
+export type PatternTarget = { kind: 'group' } | { kind: 'user'; id: string } | { kind: 'placeholder'; id: string };
+export interface RosterPeriod {
+  from: string;
+  to: string;
+  /** Quienes salen: todo el grupo, o solo tú si el cuadrante colectivo está oculto (C5). */
+  members: { id: string; name: string }[];
+  /** Solo para administradores (O5). */
+  placeholders: Placeholder[];
+  assignments: RosterAssignment[];
+  types: ShiftType[];
+}
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -67,12 +125,40 @@ export const api = {
   joinRequests: (groupId: string) => request<JoinRequest[]>('GET', `/groups/${groupId}/join-requests`),
   resolveJoinRequest: (groupId: string, requestId: string, approve: boolean) =>
     request<{ status: string }>('POST', `/groups/${groupId}/join-requests/${requestId}/${approve ? 'approve' : 'reject'}`),
-  updateGroupSettings: (groupId: string, settings: GroupSettings) =>
+  updateGroupSettings: (groupId: string, settings: Partial<GroupSettings>) =>
     request<GroupSettings>('PATCH', `/groups/${groupId}/settings`, settings),
   members: (groupId: string) => request<Member[]>('GET', `/groups/${groupId}/members`),
   setCanInvite: (groupId: string, userId: string, canInvite: boolean) =>
     request<{ canInvite: boolean }>('PATCH', `/groups/${groupId}/members/${userId}`, { canInvite }),
   previewInvitation: (token: string) => request<InvitationPreview>('GET', `/invitations/${enc(token)}`),
+  roster: (groupId: string, from: string, to: string) =>
+    request<RosterPeriod>('GET', `/groups/${groupId}/roster?from=${from}&to=${to}`),
+  setRosterDay: (groupId: string, userId: string, day: string, shiftTypeIds: string[]) =>
+    request<RosterAssignment[]>('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { shiftTypeIds }),
+  setPlanDay: (groupId: string, day: string, shiftTypeIds: string[]) =>
+    request<RosterAssignment[]>('PUT', `/groups/${groupId}/roster/plan/${day}`, { shiftTypeIds }),
+  setPlaceholderDay: (groupId: string, placeholderId: string, day: string, shiftTypeIds: string[]) =>
+    request<RosterAssignment[]>('PUT', `/groups/${groupId}/roster/placeholders/${placeholderId}/${day}`, { shiftTypeIds }),
+  patterns: (groupId: string) => request<Pattern[]>('GET', `/groups/${groupId}/patterns`),
+  createPattern: (groupId: string, name: string, steps: string[]) =>
+    request<Pattern>('POST', `/groups/${groupId}/patterns`, { name, steps }),
+  updatePattern: (groupId: string, patternId: string, input: { name?: string; steps?: string[]; archived?: true }) =>
+    request<Pattern>('PATCH', `/groups/${groupId}/patterns/${patternId}`, input),
+  previewPattern: (groupId: string, patternId: string, target: PatternTarget, from: string, to: string) =>
+    request<{ conflicts: number }>('POST', `/groups/${groupId}/patterns/${patternId}/preview`, { target, from, to }),
+  applyPattern: (groupId: string, patternId: string, target: PatternTarget, from: string, to: string, keepManual: boolean) =>
+    request<{ filled: number }>('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { target, from, to, keepManual }),
+  createPlaceholder: (groupId: string, name: string) =>
+    request<Placeholder>('POST', `/groups/${groupId}/roster/placeholders`, { name }),
+  updatePlaceholder: (groupId: string, placeholderId: string, input: { name?: string; archived?: true }) =>
+    request<Placeholder>('PATCH', `/groups/${groupId}/roster/placeholders/${placeholderId}`, input),
+  replacePlaceholder: (groupId: string, placeholderId: string, userId: string, from: string) =>
+    request<{ moved: number }>('POST', `/groups/${groupId}/roster/placeholders/${placeholderId}/replace`, { userId, from }),
+  shiftTypes: (groupId: string) => request<ShiftType[]>('GET', `/groups/${groupId}/shift-types`),
+  createShiftType: (groupId: string, input: ShiftTypeInput) =>
+    request<ShiftType>('POST', `/groups/${groupId}/shift-types`, input),
+  updateShiftType: (groupId: string, typeId: string, input: Partial<Omit<ShiftTypeInput, 'kind'>> & { archived?: boolean }) =>
+    request<ShiftType>('PATCH', `/groups/${groupId}/shift-types/${typeId}`, input),
   joinWithInvitation: (token: string) => request<{ requestId: string; status: 'pending' }>('POST', `/invitations/${enc(token)}/join`),
 };
 

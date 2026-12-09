@@ -8,10 +8,11 @@ export interface GroupContext {
   organizationId: string;
   actor: Actor;
   settings: GroupSettings;
+  /** Ajustes del cuadrante que no deciden permisos (F1, C4). */
+  roster: { absenceReasonVisible: boolean; shiftAndAbsenceSameDay: boolean; rosterMode: 'individual' | 'shared' };
 }
 
 // Fuera de un grupo concreto (acciones de organización) la configuración no influye.
-// El calendario colectivo aún no se guarda: llegará con el cuadrante (fase 2).
 const NO_GROUP_SETTINGS: GroupSettings = { collectiveCalendarVisibleToWorkers: false, membersVisibleToWorkers: false };
 
 /**
@@ -34,9 +35,11 @@ export class AccessService {
     const [row] = await this.db.query<{
       id: string; name: string; organization_id: string; org_role: OrganizationRole | null;
       group_role: GroupRole | null; access_mode: AccessMode | null; active: boolean | null; can_invite: boolean | null;
-      members_visible: boolean;
+      members_visible: boolean; collective_visible: boolean; reason_visible: boolean; mix_allowed: boolean; roster_mode: 'individual' | 'shared';
     }>(
-      `SELECT g.id, g.name, g.organization_id, g.members_visible_to_workers AS members_visible, om.role AS org_role,
+      `SELECT g.id, g.name, g.organization_id, g.members_visible_to_workers AS members_visible,
+              g.collective_roster_visible AS collective_visible, g.absence_reason_visible AS reason_visible,
+              g.shift_and_absence_same_day AS mix_allowed, g.roster_mode, om.role AS org_role,
               gm.role AS group_role, gm.access_mode, gm.left_at IS NULL AS active, gm.can_invite
          FROM groups g
          LEFT JOIN organization_memberships om ON om.organization_id = g.organization_id AND om.user_id = app.current_user_id()
@@ -49,7 +52,8 @@ export class AccessService {
     return {
       id: row.id, name: row.name, organizationId: row.organization_id,
       actor: { organizationRole: row.org_role, membership },
-      settings: { collectiveCalendarVisibleToWorkers: false, membersVisibleToWorkers: row.members_visible },
+      settings: { collectiveCalendarVisibleToWorkers: row.collective_visible, membersVisibleToWorkers: row.members_visible },
+      roster: { absenceReasonVisible: row.reason_visible, shiftAndAbsenceSameDay: row.mix_allowed, rosterMode: row.roster_mode },
     };
   }
 

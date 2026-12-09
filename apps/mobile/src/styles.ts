@@ -22,4 +22,8 @@ export const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 8 },
   flex: { flex: 1 },
   qr: { alignItems: 'center', padding: 16, backgroundColor: '#fff' },
+  // Muestra de color de un turno o ausencia.
+  swatch: { width: 24, height: 24, borderRadius: 6 },
+  swatchSelected: { borderWidth: 3, borderColor: '#111' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
 });

@@ -174,6 +174,7 @@ describe('Invitaciones (fase 1)', () => {
     const group = await call('GET', `/groups/${groupId}`, { cookie: bruno });
     assert.deepEqual(group.body.permissions, {
       invite: false, revokeInvitation: false, resolveJoinRequests: false, grantInvite: false, viewMembers: false, configure: false,
+      editRoster: false, viewCollectiveRoster: false,
     });
     assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: bruno })).status, 403);
   });
@@ -251,7 +252,7 @@ describe('Lista de miembros (I9)', () => {
 
   test('por defecto un trabajador ve quién está en el grupo, sin correos ni permisos', async () => {
     const group = await call('GET', `/groups/${groupId}`, { cookie: carmen });
-    assert.deepEqual(group.body.settings, { membersVisibleToWorkers: true });
+    assert.deepEqual(group.body.settings, { membersVisibleToWorkers: true, collectiveRosterVisible: true, absenceReasonVisible: false, shiftAndAbsenceSameDay: false, rosterMode: 'individual' });
     assert.equal(group.body.permissions.viewMembers, true);
     const list = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
     assert.equal(list.status, 200);
@@ -270,7 +271,7 @@ describe('Lista de miembros (I9)', () => {
 
   test('si el administrador la oculta, solo la ven los administradores; y puede volver a mostrarla', async () => {
     const hidden = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { membersVisibleToWorkers: false } });
-    assert.deepEqual(hidden.body, { membersVisibleToWorkers: false });
+    assert.equal(hidden.body.membersVisibleToWorkers, false);
     const denied = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
     assert.equal(denied.status, 403);
     assert.equal(denied.body.message, 'El administrador ha ocultado la lista de miembros');
@@ -348,5 +349,334 @@ describe('Recuperar la contraseña (S4)', () => {
   test('no se puede iniciar sesión solo con un código', async () => {
     assert.equal((await call('POST', '/api/auth/email-otp/send-verification-otp', { body: { email, type: 'sign-in' } })).status, 404);
     assert.equal((await call('POST', '/api/auth/sign-in/email-otp', { body: { email, otp: '123456' } })).status, 404);
+  });
+});
+
+describe('Tipos de turno y ausencia (B1, T1, T2)', () => {
+  // En este punto: Ana administra la organización A; Carmen es trabajadora del Grupo 1; Bruno es de A pero no del grupo.
+  let carmen = '';
+  let groupId = '';
+  const path = () => `/groups/${groupId}/shift-types`;
+  type Type = { id: string; kind: string; name: string; startsAt: string | null; endsAt: string | null; isHealth: boolean; fixed: boolean; archived: boolean };
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body[0].id;
+  });
+
+  test('un miembro del grupo ve los tipos iniciales, en orden: turnos y luego ausencias', async () => {
+    const res = await call('GET', path(), { cookie: carmen });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.map((t: Type) => t.name),
+      ['Mañana', 'Tarde', 'Noche', 'Libre', 'Saliente', 'Vacaciones', 'Asuntos propios', 'Baja médica']);
+    const sick = res.body.find((t: Type) => t.name === 'Baja médica');
+    assert.deepEqual([sick.kind, sick.isHealth, sick.fixed], ['absence', true, true]);
+  });
+
+  test('quien no es del grupo no los ve', async () => {
+    assert.equal((await call('GET', path(), { cookie: bruno })).status, 403);
+  });
+
+  test('un trabajador no puede crear tipos', async () => {
+    const res = await call('POST', path(), { cookie: carmen, body: { kind: 'shift', name: 'Partido', color: '#123456' } });
+    assert.equal(res.status, 403);
+  });
+
+  test('el administrador crea un turno con horas que acaba al día siguiente', async () => {
+    const res = await call('POST', path(), { cookie: ana, body: { kind: 'shift', name: 'Noche larga', color: '#3949AB', startsAt: '22:00', endsAt: '07:00' } });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.color, '#3949ab');
+    assert.deepEqual([res.body.startsAt, res.body.endsAt], ['22:00', '07:00']);
+  });
+
+  test('valida las horas, el nombre repetido y las ausencias', async () => {
+    const onlyStart = await call('POST', path(), { cookie: ana, body: { kind: 'shift', name: 'X', color: '#123456', startsAt: '08:00' } });
+    assert.equal(onlyStart.status, 400);
+    const absenceHours = await call('POST', path(), { cookie: ana, body: { kind: 'absence', name: 'Curso', color: '#123456', startsAt: '08:00', endsAt: '15:00' } });
+    assert.equal(absenceHours.status, 400);
+    const repeated = await call('POST', path(), { cookie: ana, body: { kind: 'shift', name: 'mañana', color: '#123456' } });
+    assert.equal(repeated.status, 409);
+    assert.equal(repeated.body.message, 'Ya hay un turno o una ausencia con ese nombre en el grupo');
+  });
+
+  test('se cambian las horas y se retira un turno; los retirados solo los ve el administrador', async () => {
+    const list = (await call('GET', path(), { cookie: ana })).body as Type[];
+    const morning = list.find((t) => t.name === 'Mañana')!;
+    const changed = await call('PATCH', `${path()}/${morning.id}`, { cookie: ana, body: { startsAt: '07:00', endsAt: '15:00' } });
+    assert.deepEqual([changed.body.startsAt, changed.body.endsAt], ['07:00', '15:00']);
+    const cleared = await call('PATCH', `${path()}/${morning.id}`, { cookie: ana, body: { startsAt: null, endsAt: null } });
+    assert.deepEqual([cleared.body.startsAt, cleared.body.endsAt], [null, null]);
+
+    const afternoon = list.find((t) => t.name === 'Tarde')!;
+    assert.equal((await call('PATCH', `${path()}/${afternoon.id}`, { cookie: ana, body: { archived: true } })).body.archived, true);
+    assert.ok(!(await call('GET', path(), { cookie: carmen })).body.some((t: Type) => t.name === 'Tarde'));
+    assert.ok((await call('GET', path(), { cookie: ana })).body.some((t: Type) => t.name === 'Tarde' && t.archived));
+    assert.equal((await call('PATCH', `${path()}/${afternoon.id}`, { cookie: ana, body: { archived: false } })).body.archived, false);
+  });
+
+  test('las ausencias fijas se modifican pero no se retiran, y la baja médica sigue siendo de salud (T2, F1)', async () => {
+    const list = (await call('GET', path(), { cookie: ana })).body as Type[];
+    const free = list.find((t) => t.name === 'Libre')!;
+    const sick = list.find((t) => t.name === 'Baja médica')!;
+    assert.equal((await call('PATCH', `${path()}/${free.id}`, { cookie: ana, body: { color: '#757575' } })).status, 200);
+    const archive = await call('PATCH', `${path()}/${free.id}`, { cookie: ana, body: { archived: true } });
+    assert.equal(archive.status, 400);
+    assert.equal(archive.body.message, 'Las ausencias de la lista fija no se pueden retirar');
+    const notHealth = await call('PATCH', `${path()}/${sick.id}`, { cookie: ana, body: { isHealth: false } });
+    assert.equal(notHealth.body.message, 'La baja médica es siempre una ausencia de salud');
+  });
+
+  test('un tipo de otro grupo no se encuentra', async () => {
+    const res = await call('PATCH', `${path()}/00000000-0000-4000-8000-000000000000`, { cookie: ana, body: { color: '#000000' } });
+    assert.equal(res.status, 404);
+  });
+});
+
+describe('Cuadrante (C1 a C5, F1)', () => {
+  // Carmen y Bruno: trabajadores del Grupo 1 (Bruno entra ahora). Ana administra la organización.
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  let brunoId = '';
+  const types: Record<string, string> = {};
+  const setDay = (cookie: string, userId: string, day: string, names: string[]) =>
+    call('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { cookie, body: { shiftTypeIds: names.map((n) => types[n]) } });
+  const month = (cookie: string) => call('GET', `/groups/${groupId}/roster?month=2027-03`, { cookie });
+  /** «Nombre día tipo» de cada asignación del mes, para comparar fácilmente. */
+  const seen = async (cookie: string) => {
+    const res = await month(cookie);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const name = (id: string) => res.body.members.find((m: { id: string }) => m.id === id)?.name;
+    const type = (id: string) => Object.keys(types).find((k) => types[k] === id);
+    return res.body.assignments.map((a: { userId: string; day: string; shiftTypeId: string }) => `${name(a.userId)} ${a.day} ${type(a.shiftTypeId)}`).sort();
+  };
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body[0].id;
+    await sql(ownerUrl, `INSERT INTO group_memberships (group_id, organization_id, user_id, role, access_mode)
+                         SELECT ${literal(groupId)}, ${literal(orgA)}, id, 'worker', 'requests' FROM users WHERE email = 'bruno@example.com'`);
+    const members = (await call('GET', `/groups/${groupId}/members`, { cookie: ana })).body as { id: string; email: string }[];
+    carmenId = members.find((m) => m.email === 'carmen@example.com')!.id;
+    brunoId = members.find((m) => m.email === 'bruno@example.com')!.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string; archived: boolean }[]) {
+      if (!t.archived) types[t.name] = t.id;
+    }
+  });
+
+  test('el administrador pone turnos y ausencias; un trabajador no', async () => {
+    const res = await setDay(ana, carmenId, '2027-03-01', ['Mañana']);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.map((a: { shiftTypeId: string }) => a.shiftTypeId), [types['Mañana']]);
+    assert.equal((await setDay(ana, carmenId, '2027-03-02', ['Baja médica'])).status, 200);
+    assert.equal((await setDay(ana, brunoId, '2027-03-01', ['Noche'])).status, 200);
+    assert.equal((await setDay(carmen, brunoId, '2027-03-03', ['Mañana'])).status, 403);
+  });
+
+  test('cambiar un día sustituye lo que había, y vaciarlo lo deja Libre (C2)', async () => {
+    await setDay(ana, carmenId, '2027-03-05', ['Mañana']);
+    const changed = await setDay(ana, carmenId, '2027-03-05', ['Noche']);
+    assert.deepEqual(changed.body.map((a: { shiftTypeId: string }) => a.shiftTypeId), [types['Noche']]);
+    assert.deepEqual((await setDay(ana, carmenId, '2027-03-05', [])).body, []);
+  });
+
+  test('turno y ausencia el mismo día solo si el grupo lo activa; nunca dos turnos (C4)', async () => {
+    const mixed = await setDay(ana, brunoId, '2027-03-04', ['Mañana', 'Asuntos propios']);
+    assert.equal(mixed.status, 400);
+    assert.equal(mixed.body.message, 'En este grupo un día no puede tener a la vez un turno y una ausencia');
+    assert.equal((await setDay(ana, brunoId, '2027-03-04', ['Mañana', 'Noche'])).status, 409);
+
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { shiftAndAbsenceSameDay: true } });
+    assert.equal((await setDay(ana, brunoId, '2027-03-04', ['Mañana', 'Asuntos propios'])).body.length, 2);
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { shiftAndAbsenceSameDay: false } });
+  });
+
+  test('si falla, el día queda como estaba', async () => {
+    await setDay(ana, carmenId, '2027-03-06', ['Tarde']);
+    assert.equal((await setDay(ana, carmenId, '2027-03-06', ['Mañana', 'Libre'])).status, 400);
+    assert.ok((await seen(carmen)).includes('Carmen 2027-03-06 Tarde'));
+  });
+
+  test('cada uno ve lo suyo con el motivo y a los compañeros con «Libre» (F1); el administrador lo ve todo', async () => {
+    const carmenSees = await seen(carmen);
+    assert.ok(carmenSees.includes('Carmen 2027-03-02 Baja médica'));
+    assert.ok(carmenSees.includes('Bruno 2027-03-04 Libre'), 'los asuntos propios de Bruno salen como Libre');
+    const brunoSees = await seen(bruno);
+    assert.ok(brunoSees.includes('Carmen 2027-03-02 Libre'));
+    assert.ok(brunoSees.includes('Bruno 2027-03-04 Asuntos propios'));
+    assert.ok((await seen(ana)).includes('Carmen 2027-03-02 Baja médica'));
+    assert.equal((await month(carmen)).body.members[0].name, 'Carmen', 'cada uno sale el primero');
+  });
+
+  test('con el motivo visible, los compañeros lo ven salvo en ausencias de salud (F1)', async () => {
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { absenceReasonVisible: true } });
+    const carmenSees = await seen(carmen);
+    assert.ok(carmenSees.includes('Bruno 2027-03-04 Asuntos propios'));
+    assert.ok((await seen(bruno)).includes('Carmen 2027-03-02 Libre'));
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { absenceReasonVisible: false } });
+  });
+
+  test('si el administrador oculta el cuadrante colectivo, cada uno solo se ve a sí mismo (C5)', async () => {
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { collectiveRosterVisible: false } });
+    const res = await month(carmen);
+    assert.deepEqual(res.body.members.map((m: { name: string }) => m.name), ['Carmen']);
+    assert.ok(res.body.assignments.every((a: { userId: string }) => a.userId === carmenId));
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.permissions.viewCollectiveRoster, false);
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { collectiveRosterVisible: true } });
+  });
+
+  test('se puede pedir una semana o un año entero (V1)', async () => {
+    const week = await call('GET', `/groups/${groupId}/roster?from=2027-03-01&to=2027-03-07`, { cookie: ana });
+    assert.equal(week.status, 200);
+    assert.deepEqual([week.body.from, week.body.to], ['2027-03-01', '2027-03-07']);
+    assert.ok(week.body.assignments.every((x: { day: string }) => x.day >= '2027-03-01' && x.day <= '2027-03-07'));
+    const year = await call('GET', `/groups/${groupId}/roster?from=2027-01-01&to=2027-12-31`, { cookie: carmen });
+    assert.equal(year.status, 200);
+    assert.ok(year.body.assignments.length >= 3);
+    const month = await call('GET', `/groups/${groupId}/roster?month=2027-02`, { cookie: ana });
+    assert.deepEqual([month.body.from, month.body.to], ['2027-02-01', '2027-02-28']);
+  });
+
+  test('valida el periodo', async () => {
+    for (const q of ['from=2027-03-07&to=2027-03-01', 'from=2027-01-01&to=2028-12-31', 'from=2027-02-30&to=2027-03-01', 'from=2027-03-01']) {
+      assert.equal((await call('GET', `/groups/${groupId}/roster?${q}`, { cookie: ana })).status, 400, q);
+    }
+  });
+
+  test('valida el mes y el día', async () => {
+    assert.equal((await call('GET', `/groups/${groupId}/roster?month=2027-13`, { cookie: ana })).status, 400);
+    assert.equal((await setDay(ana, carmenId, '2027-02-30', ['Mañana'])).status, 400);
+  });
+
+  test('un turno partido guarda sus dos tramos (C1)', async () => {
+    const res = await call('POST', `/groups/${groupId}/shift-types`, {
+      cookie: ana, body: { kind: 'shift', name: 'Partido', color: '#123456', startsAt: '08:00', endsAt: '12:00', startsAt2: '15:00', endsAt2: '19:00' },
+    });
+    assert.equal(res.status, 201);
+    assert.deepEqual([res.body.startsAt, res.body.endsAt, res.body.startsAt2, res.body.endsAt2], ['08:00', '12:00', '15:00', '19:00']);
+    const onlyHours = await call('PATCH', `/groups/${groupId}/shift-types/${res.body.id}`, { cookie: ana, body: { startsAt: '09:00', endsAt: '13:00' } });
+    assert.deepEqual([onlyHours.body.startsAt2, onlyHours.body.endsAt2], [null, null], 'mandar las horas sin segundo tramo lo quita');
+    const noFirst = await call('POST', `/groups/${groupId}/shift-types`, {
+      cookie: ana, body: { kind: 'shift', name: 'Raro', color: '#123456', startsAt2: '15:00', endsAt2: '19:00' },
+    });
+    assert.equal(noFirst.status, 400);
+  });
+});
+
+describe('Organizar el cuadrante sin empleados (O1 a O5)', () => {
+  // Ana crea un grupo vacío y lo prepara; luego entra Carmen.
+  let groupId = '';
+  let carmen = '';
+  let carmenId = '';
+  const types: Record<string, string> = {};
+  const roster = (cookie: string) => call('GET', `/groups/${groupId}/roster?from=2027-06-01&to=2027-06-30`, { cookie });
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo nuevo' } })).body.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+  });
+
+  test('sin miembros, el administrador pone el turno del grupo y crea ficticios', async () => {
+    assert.equal((await call('PUT', `/groups/${groupId}/roster/plan/2027-06-01`, { cookie: ana, body: { shiftTypeIds: [types['Mañana']] } })).status, 200);
+    const ph = await call('POST', `/groups/${groupId}/roster/placeholders`, { cookie: ana, body: { name: 'Empleado 1' } });
+    assert.equal(ph.status, 201);
+    const day = await call('PUT', `/groups/${groupId}/roster/placeholders/${ph.body.id}/2027-06-20`, { cookie: ana, body: { shiftTypeIds: [types['Noche']] } });
+    assert.deepEqual(day.body.map((a: { source: string }) => a.source), ['placeholder']);
+    const res = await roster(ana);
+    assert.deepEqual(res.body.placeholders, [{ id: ph.body.id, name: 'Empleado 1', archived: false }]);
+    assert.deepEqual(res.body.assignments.map((a: { source: string; day: string }) => `${a.source} ${a.day}`).sort(),
+      ['placeholder 2027-06-20', 'plan 2027-06-01']);
+  });
+
+  test('en «mismo turno para todos» quien entra recibe el turno del grupo, pero no ve ficticios (O2, O5)', async () => {
+    const mode = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { rosterMode: 'shared' } });
+    assert.equal(mode.body.rosterMode, 'shared');
+    await sql(ownerUrl, `INSERT INTO group_memberships (group_id, organization_id, user_id, role, access_mode)
+                         VALUES (${literal(groupId)}, ${literal(orgA)}, ${literal(carmenId)}, 'worker', 'requests')`);
+    const res = await roster(carmen);
+    assert.deepEqual(res.body.placeholders, []);
+    assert.deepEqual(res.body.assignments.map((a: { source: string; userId: string }) => [a.source, a.userId]), [['group', carmenId]]);
+  });
+
+  test('Carmen sustituye al ficticio desde una fecha y hereda sus días (O4)', async () => {
+    const ph = (await roster(ana)).body.placeholders[0];
+    assert.equal((await call('POST', `/groups/${groupId}/roster/placeholders/${ph.id}/replace`, { cookie: carmen, body: { userId: carmenId, from: '2027-06-10' } })).status, 403);
+    const res = await call('POST', `/groups/${groupId}/roster/placeholders/${ph.id}/replace`, { cookie: ana, body: { userId: carmenId, from: '2027-06-10' } });
+    assert.deepEqual(res.body, { moved: 1 });
+    const after = (await roster(carmen)).body.assignments.map((a: { source: string; day: string }) => `${a.source} ${a.day}`).sort();
+    assert.deepEqual(after, ['group 2027-06-01', 'personal 2027-06-20']);
+    const again = await call('POST', `/groups/${groupId}/roster/placeholders/${ph.id}/replace`, { cookie: ana, body: { userId: carmenId, from: '2027-06-10' } });
+    assert.equal(again.status, 409);
+  });
+
+  test('se renombra y se retira un ficticio', async () => {
+    const ph = (await call('POST', `/groups/${groupId}/roster/placeholders`, { cookie: ana, body: { name: 'Temporal' } })).body;
+    assert.equal((await call('PATCH', `/groups/${groupId}/roster/placeholders/${ph.id}`, { cookie: ana, body: { name: 'Refuerzo verano' } })).body.name, 'Refuerzo verano');
+    assert.equal((await call('PATCH', `/groups/${groupId}/roster/placeholders/${ph.id}`, { cookie: ana, body: { archived: true } })).body.archived, true);
+    assert.ok(!(await roster(ana)).body.placeholders.some((p: { id: string }) => p.id === ph.id), 'retirado y sin días: ya no sale');
+  });
+});
+
+describe('Ciclos (P1 a P4)', () => {
+  // «Grupo nuevo» (del bloque anterior): Ana lo administra y Carmen es miembro.
+  let groupId = '';
+  let carmen = '';
+  let carmenId = '';
+  let patternId = '';
+  const types: Record<string, string> = {};
+  const body = (from: string, to: string, keepManual = true) =>
+    ({ target: { kind: 'user', id: carmenId }, from, to, keepManual });
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = ((await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body as { id: string; name: string }[])
+      .find((g) => g.name === 'Grupo nuevo')!.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { rosterMode: 'individual' } });
+  });
+
+  test('el administrador guarda un ciclo con nombre; un trabajador no (P4)', async () => {
+    const steps = ['Mañana', 'Tarde', 'Libre'].map((n) => types[n]);
+    assert.equal((await call('POST', `/groups/${groupId}/patterns`, { cookie: carmen, body: { name: '3x', steps } })).status, 403);
+    const res = await call('POST', `/groups/${groupId}/patterns`, { cookie: ana, body: { name: 'M-T-L', steps } });
+    assert.equal(res.status, 201);
+    patternId = res.body.id;
+    assert.deepEqual((await call('GET', `/groups/${groupId}/patterns`, { cookie: ana })).body.map((p: { name: string }) => p.name), ['M-T-L']);
+    assert.equal((await call('POST', `/groups/${groupId}/patterns`, { cookie: ana, body: { name: 'm-t-l', steps } })).status, 409);
+  });
+
+  test('se aplica a una persona y repite en bucle (P1, P3)', async () => {
+    const res = await call('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { cookie: ana, body: body('2027-08-01', '2027-08-07') });
+    assert.deepEqual(res.body, { filled: 7 });
+    const week = await call('GET', `/groups/${groupId}/roster?from=2027-08-01&to=2027-08-07`, { cookie: carmen });
+    const names = Object.fromEntries(Object.entries(types).map(([k, v]) => [v, k]));
+    assert.deepEqual(week.body.assignments.map((a: { shiftTypeId: string }) => names[a.shiftTypeId]),
+      ['Mañana', 'Tarde', 'Libre', 'Mañana', 'Tarde', 'Libre', 'Mañana']);
+  });
+
+  test('avisa de los días cambiados a mano y deja respetarlos o sustituirlos (P2)', async () => {
+    await call('PUT', `/groups/${groupId}/roster/${carmenId}/2027-08-02`, { cookie: ana, body: { shiftTypeIds: [types['Vacaciones']] } });
+    const preview = await call('POST', `/groups/${groupId}/patterns/${patternId}/preview`, { cookie: ana, body: body('2027-08-01', '2027-08-07') });
+    assert.deepEqual(preview.body, { conflicts: 1 });
+    assert.deepEqual((await call('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { cookie: ana, body: body('2027-08-01', '2027-08-07', true) })).body, { filled: 6 });
+    assert.deepEqual((await call('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { cookie: ana, body: body('2027-08-01', '2027-08-07', false) })).body, { filled: 7 });
+  });
+
+  test('se aplica al «Turno del grupo» y valida el destino', async () => {
+    const plan = await call('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { cookie: ana, body: { target: { kind: 'group' }, from: '2027-09-01', to: '2027-09-03' } });
+    assert.deepEqual(plan.body, { filled: 3 });
+    const bad = await call('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { cookie: ana, body: { target: { kind: 'user', id: '00000000-0000-4000-8000-000000000000' }, from: '2027-09-01', to: '2027-09-03' } });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.message, 'Esa persona no pertenece al grupo');
+  });
+
+  test('se cambia y se retira un ciclo', async () => {
+    const renamed = await call('PATCH', `/groups/${groupId}/patterns/${patternId}`, { cookie: ana, body: { name: 'Corto' } });
+    assert.equal(renamed.body.name, 'Corto');
+    assert.equal((await call('PATCH', `/groups/${groupId}/patterns/${patternId}`, { cookie: ana, body: { archived: true } })).status, 200);
+    assert.deepEqual((await call('GET', `/groups/${groupId}/patterns`, { cookie: ana })).body, []);
   });
 });

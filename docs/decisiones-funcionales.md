@@ -29,6 +29,29 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 | S3 | La sesión dura 7 días y se renueva con el uso. | 2026-12-08 |
 | S4 | Quien olvida la contraseña la recupera con un correo enviado desde una cuenta de Gmail de la app. | 2026-12-08 |
 | I13 | No hay invitaciones por correo: el enlace y el QR se comparten por el medio que se quiera (WhatsApp, correo...). | 2026-12-08 |
+| B1 | Cada turno tiene un nombre (Mañana, Tarde, Noche...). Las horas de inicio y fin son opcionales: cada grupo decide si sus turnos las llevan. Con horas, un turno puede terminar al día siguiente (Noche 22:00–7:00). Cada grupo define sus propios tipos de turno; no hay una lista común de la organización. | 2026-12-09 |
+| B2 | Control de descansos y horas trabajadas, opcional por grupo y solo para turnos con horas. Si el cuadrante lo incumple, la app avisa al administrador pero le deja guardarlo. Valores propuestos: 12 horas de descanso mínimo entre turnos y 40 horas como máximo por semana (Estatuto de los Trabajadores, art. 34); cada grupo puede cambiarlos. | 2026-12-09 |
+| T1 | Un grupo nuevo empieza con los turnos típicos Mañana, Tarde y Noche (sin horas). Su administrador puede cambiarlos, quitarlos y añadir otros. | 2026-12-09 |
+| T2 | La app trae una lista fija de ausencias: Libre, Vacaciones, Asuntos propios y Baja médica. Cada grupo puede modificarla y ampliarla. Cada tipo de ausencia indica si es de salud (Baja médica lo es), para cumplir F1. | 2026-12-09 |
+| C1 | En el cuadrante, normalmente cada persona tiene un turno al día, pero debe poder tener horario partido algunos días (por ejemplo, 4 h de mañana y 4 h de tarde con 2 o 3 h de descanso entre medias) y otros no. Se resuelve con un tipo de turno de dos tramos (por ejemplo, Partido 08:00–12:00 y 15:00–19:00): cada día sigue teniendo un solo turno. | 2026-12-09 |
+| C2 | Un día sin nada asignado cuenta como Libre. | 2026-12-09 |
+| C3 | Los cambios del cuadrante los ven los trabajadores al momento; no hay borrador ni publicación. | 2026-12-09 |
+| C4 | Por norma, un día es de trabajo o de ausencia. El administrador del grupo puede activar un ajuste (apagado al principio) para que en su grupo un día tenga a la vez un turno y una ausencia (por ejemplo, asuntos propios por la mañana y trabajo de tarde). | 2026-12-09 |
+| C5 | Al crear un grupo, los trabajadores ven el cuadrante de todo el grupo (con lo que permita F1). El administrador puede ocultarlo para que cada uno vea solo el suyo. | 2026-12-09 |
+| V1 | El cuadrante se puede ver por semana, por mes y por año, tanto «Mi cuadrante» como el del grupo. (Petición añadida; la especificación solo pedía la vista mensual.) | 2026-12-09 |
+| V2 | La semana del grupo se ve como una tabla: una fila por persona y 7 columnas anchas (L a D con su fecha), con el color y la abreviatura del turno en cada casilla. | 2026-12-09 |
+| T3 | «Saliente» (el día después de las noches) se añade a la lista fija de ausencias de la app, como día de descanso. | 2026-12-09 |
+| P1 | Ciclos (fase 3): el administrador define una secuencia de turnos y ausencias que se repite (por ejemplo, 6x6: Mañana, Mañana, Tarde, Tarde, Noche, Noche, Saliente y 5 Libres), elige el día de inicio y hasta cuándo se aplica, y la app rellena el cuadrante. El ciclo y su día de inicio son los mismos para todo el grupo. Lo generado se puede cambiar a mano después. (Pregunta B4.) | 2026-12-09 |
+| P2 | Si al volver a aplicar un ciclo hay días cambiados a mano, la app avisa de cuántos son y el administrador elige si se respetan o se sustituyen. (Pregunta B5.) | 2026-12-09 |
+| P3 | En «mismo turno para todos» el ciclo se aplica al «Turno del grupo». En «turnos distintos» se puede aplicar a una persona o a un empleado ficticio concreto, cada uno con su propio día de inicio (por ejemplo, el 6x6 a «Empleado 1» desde el día 1 y a «Empleado 2» desde el día 4). Amplía P1. | 2026-12-09 |
+| P4 | Los ciclos se guardan en el grupo con un nombre («6x6», «5x2»...) para reutilizarlos. | 2026-12-09 |
+| O1 | El administrador puede organizar el cuadrante aunque el grupo aún no tenga miembros, para que esté en marcha cuando entren los empleados. | 2026-12-09 |
+| O2 | Cada grupo elige cómo se organiza: «mismo turno para todos» (el administrador pone el turno de cada día del grupo y se aplica automáticamente a todos los miembros, también a los que entren después) o «turnos distintos» (el administrador asigna a cada persona). | 2026-12-09 |
+| O3 | En «mismo turno para todos», a una persona se le puede poner algo distinto un día concreto (vacaciones, otro turno...): ese día pasa a ser suyo y el resto sigue con el turno del grupo. | 2026-12-09 |
+| O4 | El administrador puede simular el cuadrante con los empleados ficticios que quiera. Cuando entra un empleado real, sustituye a uno ficticio y hereda sus turnos desde la fecha que elija el administrador. | 2026-12-09 |
+| O5 | Los empleados ficticios solo los ve el administrador; los trabajadores no los ven en el cuadrante. | 2026-12-09 |
+| F1 | Cuando alguien no trabaja un día, los compañeros ven «Libre». El administrador puede cambiarlo para que vean el motivo (vacaciones, asuntos propios...), salvo las bajas médicas, que siempre salen como «Libre» para los compañeros. | 2026-12-09 |
+| F3 | Para empezar, solo España y en español: fechas en formato español y festivos de España. La app se prepara para añadir idiomas y países más adelante. | 2026-12-09 |
 
 ## Supuestos de implementación pendientes de confirmar
 
@@ -42,6 +65,24 @@ Reglas de negocio confirmadas por el propietario del producto. Nada que no esté
 | Recuperar la contraseña (S4): el correo lleva un código de 6 cifras que caduca a los 10 minutos y admite 3 intentos. | `apps/api/src/auth/auth.ts` | Un código se escribe en la app; un enlace necesitaría un dominio propio para abrirla. |
 | Al cambiar la contraseña con el código se cierran las sesiones abiertas en todos los teléfonos. | `apps/api/src/auth/auth.ts` | Si alguien conocía la contraseña antigua, deja de tener acceso. |
 | Pedir el código con un correo sin cuenta responde lo mismo que con uno que la tiene, sin enviar nada. | Better Auth | No revela quién está registrado. |
+| Los turnos y ausencias no se borran: se retiran. Dejan de ofrecerse, pero los días que ya los tienen no cambian, y se pueden volver a activar. | `0007_shift_types.sql` | Borrarlos dejaría huecos en cuadrantes pasados. |
+| Las cuatro ausencias de la lista fija (T2) se pueden renombrar y cambiar de color, pero no retirar. | `0007_shift_types.sql` | Son la base común que trae la app. |
+| Dentro de un grupo, dos turnos o ausencias en uso no pueden llamarse igual. | `0007_shift_types.sql` | Evita confundirlos en el cuadrante. |
+| Los turnos y ausencias los configuran los administradores del grupo o de la organización; todos los miembros del grupo los ven. | `0007_shift_types.sql`, `shift-types.controller.ts` | Hacen falta para leer el cuadrante. |
+| Cada turno o ausencia tiene un color, elegido de una paleta de 24. | app móvil | Diferenciación visual del cuadrante (especificación, módulo Cuadrante). |
+| En el cuadrante, cada casilla muestra una abreviatura automática del nombre: las dos primeras letras (Mañana → «Ma») o las iniciales si son dos palabras (Asuntos propios → «AP»). | app móvil | Las casillas son pequeñas; no se pide escribir una abreviatura. |
+| Si el cuadrante colectivo está visible (C5), se ven los nombres de los compañeros aunque el administrador haya ocultado la lista de miembros (I9). | `apps/api/src/roster.controller.ts` | Un cuadrante colectivo sin nombres no sirve. |
+| El cuadrante lo cambian los administradores del grupo y de la organización. Quien deja el grupo ya no aparece en el cuadrante, pero sus días pasados se conservan. | `0008_roster.sql` | Mismo criterio que el resto de la configuración del grupo. |
+| El horario partido tiene como máximo dos tramos. | `0008_roster.sql` | Cubre el caso descrito en C1 (mañana y tarde con descanso). |
+| La semana va de lunes a domingo. En la vista anual, las casillas son demasiado pequeñas para tocarlas: se toca un mes para abrirlo en grande y editarlo allí. | app móvil | Formato español (F3) y tamaño de la pantalla del móvil. |
+| Si un grupo ya tenía una ausencia llamada «Saliente», esa pasa a ser la de la lista fija (T3); si el nombre lo usaba un turno, no se añade otra. | `0009_post_night.sql` | Evita duplicados y choques de nombre. |
+| Un grupo nuevo empieza en «turnos distintos» (O2); el administrador lo cambia cuando quiera. Al cambiar de modo no se borra nada: el turno del grupo y lo puesto a cada persona se conservan. | `0010_roster_planning.sql` | Es como funcionaba el cuadrante hasta ahora. |
+| Al sustituir a un ficticio, lo que tuviera el empleado real en esos días se cambia por lo del ficticio; los días anteriores a la fecha se quedan en el ficticio como historial, y el ficticio queda retirado. | `0010_roster_planning.sql` | «Hereda sus turnos» (O4) sin perder el historial. |
+| Un ficticio retirado a mano conserva sus días ya puestos como historial y ya no se le pueden poner más. | `0010_roster_planning.sql` | Nunca se borra el pasado del cuadrante. |
+| En «mismo turno para todos», los empleados ficticios en uso también reciben el turno del grupo (como los miembros reales); lo que se le pone a uno un día manda ese día. | `0012_shared_placeholders.sql` | Petición del propietario (2026-12-09): ver el ciclo en cada empleado mientras se prepara el cuadrante. |
+| Un ciclo se aplica como mucho a unos tres años de una vez; por defecto, del día de hoy a un año después. El primer día elegido empieza por el primer paso del ciclo. | `0011_roster_patterns.sql` | Límite técnico razonable; se puede volver a aplicar para seguir. |
+| Lo que puso un ciclo anterior se sustituye siempre al aplicar otro; solo se pregunta por los días puestos a mano (o por una solicitud). | `0011_roster_patterns.sql` | P2 habla de los cambios a mano. |
+| Los ciclos solo los ven y gestionan los administradores. Retirar un ciclo no cambia lo que ya puso en el cuadrante. | `0011_roster_patterns.sql` | Nunca se borra el pasado del cuadrante. |
 
 ## Preguntas abiertas
 

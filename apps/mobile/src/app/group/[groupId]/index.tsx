@@ -13,7 +13,7 @@ export default function GroupScreen() {
   const router = useRouter();
   const { data: group, error } = useLoad(() => api.group(groupId), [groupId]);
 
-  const go = (screen: 'invite' | 'requests' | 'members') =>
+  const go = (screen: 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante') =>
     router.push({ pathname: `/group/[groupId]/${screen}`, params: { groupId } });
 
   if (!group && !error) return <View style={styles.center}><ActivityIndicator /></View>;
@@ -27,6 +27,11 @@ export default function GroupScreen() {
           <Text style={styles.title}>{group.name}</Text>
           <Text style={styles.subtitle}>{group.myRole ? ROLE_LABEL[group.myRole] : 'No perteneces a este grupo'}</Text>
 
+          {(group.myRole || group.permissions.viewCollectiveRoster) && (
+            <Pressable style={styles.button} onPress={() => go('cuadrante')}>
+              <Text style={styles.buttonText}>Cuadrante</Text>
+            </Pressable>
+          )}
           {group.permissions.invite && (
             <Pressable style={styles.button} onPress={() => go('invite')}>
               <Text style={styles.buttonText}>Invitar al grupo</Text>
@@ -37,12 +42,16 @@ export default function GroupScreen() {
               <Text style={styles.buttonText}>Solicitudes para entrar</Text>
             </Pressable>
           )}
+          {group.permissions.configure && (
+            <Pressable style={styles.button} onPress={() => go('turnos')}>
+              <Text style={styles.buttonText}>Turnos y ausencias</Text>
+            </Pressable>
+          )}
           {group.permissions.viewMembers && (
             <Pressable style={styles.button} onPress={() => go('members')}>
               <Text style={styles.buttonText}>{group.permissions.grantInvite ? 'Miembros y permisos' : 'Miembros del grupo'}</Text>
             </Pressable>
           )}
-          <Text style={styles.hint}>El cuadrante del grupo llegará en la fase 2.</Text>
         </>
       )}
     </Screen>

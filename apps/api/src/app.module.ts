@@ -8,6 +8,9 @@ import { AccessService } from './access.js';
 import { HealthController, MeController, OrganizationsController } from './controllers.js';
 import { GroupsController } from './groups.controller.js';
 import { InvitationsController } from './invitations.controller.js';
+import { PatternsController } from './patterns.controller.js';
+import { RosterController } from './roster.controller.js';
+import { ShiftTypesController } from './shift-types.controller.js';
 import { MAILER, createConsoleMailer, createSmtpMailer, type Mailer } from './mail.js';
 import { APP_POOL, DbService } from './db/db.service.js';
 import { PgExceptionFilter } from './db/pg-exception.filter.js';
@@ -26,7 +29,7 @@ export class AppModule implements OnApplicationShutdown {
   static forRoot(config: ApiConfig, mailer?: Mailer): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController],
+      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController, ShiftTypesController, RosterController, PatternsController],
       providers: [
         { provide: API_CONFIG, useValue: config },
         // Dos conexiones separadas, con roles distintos (ADR 0002 y 0004).

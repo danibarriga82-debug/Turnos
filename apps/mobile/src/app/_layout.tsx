@@ -43,6 +43,12 @@ export default function RootLayout() {
           <Stack.Screen name="group/[groupId]/invite" options={{ title: 'Invitar' }} />
           <Stack.Screen name="group/[groupId]/requests" options={{ title: 'Solicitudes' }} />
           <Stack.Screen name="group/[groupId]/members" options={{ title: 'Miembros' }} />
+          <Stack.Screen name="group/[groupId]/cuadrante" options={{ title: 'Cuadrante' }} />
+          <Stack.Screen name="group/[groupId]/ciclos/index" options={{ title: 'Ciclos' }} />
+          <Stack.Screen name="group/[groupId]/ciclos/[patternId]" options={{ title: 'Ciclo' }} />
+          <Stack.Screen name="group/[groupId]/ciclos/aplicar" options={{ title: 'Aplicar ciclo' }} />
+          <Stack.Screen name="group/[groupId]/turnos/index" options={{ title: 'Turnos y ausencias' }} />
+          <Stack.Screen name="group/[groupId]/turnos/[typeId]" options={{ title: 'Turno o ausencia' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />

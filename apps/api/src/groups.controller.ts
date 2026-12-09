@@ -9,7 +9,13 @@ import { ZodPipe } from './validation.js';
 
 const CanInviteInput = z.object({ canInvite: z.boolean() });
 type CanInviteInput = z.infer<typeof CanInviteInput>;
-const SettingsInput = z.object({ membersVisibleToWorkers: z.boolean() });
+const SettingsInput = z.object({
+  membersVisibleToWorkers: z.boolean().optional(),   // I9
+  collectiveRosterVisible: z.boolean().optional(),   // C5
+  absenceReasonVisible: z.boolean().optional(),      // F1
+  shiftAndAbsenceSameDay: z.boolean().optional(),    // C4
+  rosterMode: z.enum(['individual', 'shared']).optional(), // O2
+});
 type SettingsInput = z.infer<typeof SettingsInput>;
 
 /** Grupos: enlace de invitación, solicitudes para entrar y permiso de invitar, lista de miembros y configuración (decisiones I1 a I12). */
@@ -27,7 +33,11 @@ export class GroupsController {
       name: group.name,
       organizationId: group.organizationId,
       myRole: actor.membership?.active ? actor.membership.role : null,
-      settings: { membersVisibleToWorkers: group.settings.membersVisibleToWorkers },
+      settings: {
+        membersVisibleToWorkers: group.settings.membersVisibleToWorkers,
+        collectiveRosterVisible: group.settings.collectiveCalendarVisibleToWorkers,
+        ...group.roster,
+      },
       permissions: {
         invite: this.access.can(group, 'member.invite'),
         revokeInvitation: this.access.can(group, 'invitation.revoke'),
@@ -35,17 +45,31 @@ export class GroupsController {
         grantInvite: this.access.can(group, 'invitation.grant'),
         viewMembers: this.access.can(group, 'member.view_list'),
         configure: this.access.can(group, 'group.configure'),
+        editRoster: this.access.can(group, 'calendar.edit'),
+        viewCollectiveRoster: this.access.can(group, 'calendar.view_collective'),
       },
     };
   }
 
-  /** Configuración del grupo: de momento, si los trabajadores ven la lista de miembros (I9). */
+  /** Configuración del grupo: lista de miembros (I9), cuadrante colectivo (C5), motivo de las ausencias (F1) y turno con ausencia el mismo día (C4). */
   @Patch('settings')
   async updateSettings(@Param('groupId', ParseUUIDPipe) groupId: string, @Body(new ZodPipe(SettingsInput)) body: SettingsInput) {
     const group = await this.access.group(groupId);
     this.access.require(group, 'group.configure', 'Solo un administrador cambia la configuración del grupo');
-    await this.db.query('UPDATE groups SET members_visible_to_workers = $2 WHERE id = $1', [groupId, body.membersVisibleToWorkers]);
-    return { membersVisibleToWorkers: body.membersVisibleToWorkers };
+    const [row] = await this.db.query<Record<string, boolean>>(
+      `UPDATE groups SET
+         members_visible_to_workers = coalesce($2, members_visible_to_workers),
+         collective_roster_visible  = coalesce($3, collective_roster_visible),
+         absence_reason_visible     = coalesce($4, absence_reason_visible),
+         shift_and_absence_same_day = coalesce($5, shift_and_absence_same_day),
+         roster_mode                = coalesce($6, roster_mode)
+       WHERE id = $1
+       RETURNING members_visible_to_workers AS "membersVisibleToWorkers", collective_roster_visible AS "collectiveRosterVisible",
+                 absence_reason_visible AS "absenceReasonVisible", shift_and_absence_same_day AS "shiftAndAbsenceSameDay",
+                 roster_mode AS "rosterMode"`,
+      [groupId, body.membersVisibleToWorkers ?? null, body.collectiveRosterVisible ?? null,
+        body.absenceReasonVisible ?? null, body.shiftAndAbsenceSameDay ?? null, body.rosterMode ?? null]);
+    return row;
   }
 
   /** Enlace activo del grupo; si no hay ninguno, lo crea (I5). */

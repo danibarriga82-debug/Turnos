@@ -10,8 +10,19 @@ const STATUS_BY_CODE: Record<string, number> = {
   '23514': 400, // check_violation
   '22P02': 400, // invalid_text_representation (p. ej. UUID mal formado)
   '22001': 400, // string_data_right_truncation
+  '22007': 400, // invalid_datetime_format
+  '22008': 400, // datetime_field_overflow (p. ej. 30 de febrero)
   'P0002': 404, // no_data_found (lo lanzan nuestras funciones de app.*)
   '55000': 409, // object_not_in_prerequisite_state (p. ej. solicitud ya resuelta)
+};
+
+// Mensajes para restricciones concretas que la persona puede corregir.
+const MESSAGE_BY_CONSTRAINT: Record<string, string> = {
+  shift_types_name_idx: 'Ya hay un turno o una ausencia con ese nombre en el grupo',
+  roster_patterns_name_idx: 'Ya hay un ciclo con ese nombre en el grupo',
+  roster_one_per_kind: 'Un día solo puede tener un turno y, si el grupo lo permite, una ausencia',
+  roster_one_per_kind_placeholder: 'Un día solo puede tener un turno y, si el grupo lo permite, una ausencia',
+  roster_one_per_kind_group: 'Un día solo puede tener un turno y, si el grupo lo permite, una ausencia',
 };
 
 const MESSAGE_BY_STATUS: Record<number, string> = {
@@ -34,7 +45,9 @@ export class PgExceptionFilter implements ExceptionFilter {
   catch(error: pg.DatabaseError, host: ArgumentsHost): void {
     const status = STATUS_BY_CODE[error.code ?? ''] ?? 500;
     if (status === 500) this.logger.error(`${error.code ?? '?'} ${error.message}`);
-    const message = error.hint === 'public' && status !== 500 ? error.message : MESSAGE_BY_STATUS[status];
+    const message = status === 500 ? MESSAGE_BY_STATUS[500]
+      : error.hint === 'public' ? error.message
+      : MESSAGE_BY_CONSTRAINT[error.constraint ?? ''] ?? MESSAGE_BY_STATUS[status];
     host.switchToHttp().getResponse<Response>().status(status).json({ statusCode: status, message });
   }
 }

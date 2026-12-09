@@ -1,0 +1,836 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type ReactNode, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { api, errorMessage, type GroupSettings, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
+import { authClient } from '../../../auth-client';
+import {
+  MONTHS, WEEKDAYS, dayTitle, daysBetween, fromSpanishDate, movePeriod, periodOf, toSpanishDate, todayKey,
+  type CalendarDay, type PeriodMode,
+} from '../../../calendar';
+import { Screen } from '../../../Screen';
+import { hoursLabel, shortLabel, textColorOn } from '../../../shift-types';
+import { styles } from '../../../styles';
+import { useLoad } from '../../../useLoad';
+
+type Who = 'mine' | 'group';
+/**
+ * Cada fila del cuadrante tiene una clave: «u:<id>» (una persona), «p:<id>» (un
+ * empleado ficticio, O4) o «plan» (el turno del grupo, O2).
+ */
+interface Row { id: string; name: string }
+interface Editing { key: string; name: string; day: string }
+
+function ownerKey(a: RosterAssignment): string {
+  return a.userId ? `u:${a.userId}` : a.placeholderId ? `p:${a.placeholderId}` : 'plan';
+}
+
+const MODES: { mode: PeriodMode; label: string }[] = [
+  { mode: 'week', label: 'Semana' }, { mode: 'month', label: 'Mes' }, { mode: 'year', label: 'Año' },
+];
+
+/**
+ * Cuadrante del grupo (C1 a C5, F1, V1): «Mi cuadrante» y el del grupo, por
+ * semana, mes o año. El administrador toca una casilla para cambiarla.
+ */
+export default function RosterScreen() {
+  const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  const { data: session } = authClient.useSession();
+  const myId = session?.user.id;
+  const [mode, setMode] = useState<PeriodMode>('month');
+  const [anchor, setAnchor] = useState(todayKey);
+  const [who, setWho] = useState<Who | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  // Día abierto en el calendario del grupo: lista de quién tiene qué.
+  const [dayList, setDayList] = useState<string | null>(null);
+
+  const period = periodOf(mode, anchor);
+  const groupLoad = useLoad(() => api.group(groupId), [groupId]);
+  const rosterLoad = useLoad(() => api.roster(groupId, period.from, period.to), [groupId, period.from, period.to]);
+  const group = groupLoad.data;
+  // Mientras llega el periodo nuevo se sigue mostrando el anterior; solo se usan sus datos si coinciden.
+  const roster = rosterLoad.data?.from === period.from ? rosterLoad.data : null;
+  const error = groupLoad.error ?? rosterLoad.error;
+
+  const header = (
+    <>
+      <View style={local.tabs}>
+        {MODES.map((m) => (
+          <Pressable key={m.mode} style={[local.tab, mode === m.mode && local.tabActive]} onPress={() => setMode(m.mode)}>
+            <Text style={[local.tabText, mode === m.mode && local.tabTextActive]}>{m.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.actions}>
+        <Pressable onPress={() => setAnchor(movePeriod(mode, anchor, -1))} style={local.arrow} accessibilityLabel="Anterior">
+          <Text style={local.arrowText}>‹</Text>
+        </Pressable>
+        <Pressable style={styles.flex} onPress={() => setAnchor(todayKey())} accessibilityLabel="Volver a hoy">
+          <Text style={[styles.section, local.periodTitle]}>{period.title}</Text>
+        </Pressable>
+        <Pressable onPress={() => setAnchor(movePeriod(mode, anchor, 1))} style={local.arrow} accessibilityLabel="Siguiente">
+          <Text style={local.arrowText}>›</Text>
+        </Pressable>
+      </View>
+    </>
+  );
+
+  if (!group || !roster) {
+    return <Screen>{header}{error ? <Text style={styles.error}>{error}</Text> : <ActivityIndicator />}</Screen>;
+  }
+
+  const isMember = group.myRole !== null;
+  const canSeeGroup = group.permissions.viewCollectiveRoster;
+  const current: Who = who ?? (isMember ? 'mine' : 'group');
+  const typeById = new Map(roster.types.map((t) => [t.id, t]));
+  const byCell = new Map<string, ShiftType[]>();
+  for (const a of roster.assignments) {
+    const type = typeById.get(a.shiftTypeId);
+    if (!type) continue;
+    const key = `${ownerKey(a)}|${a.day}`;
+    byCell.set(key, [...(byCell.get(key) ?? []), type]);
+  }
+  const cell = (key: string, day: string) => byCell.get(`${key}|${day}`) ?? [];
+  const myKey = myId ? `u:${myId}` : undefined;
+  const shared = group.settings.rosterMode === 'shared';
+  // Filas del grupo: el turno del grupo (en «mismo turno para todos»), las personas y los ficticios.
+  const rows: Row[] = [
+    ...(shared && group.permissions.editRoster ? [{ id: 'plan', name: 'Turno del grupo' }] : []),
+    ...roster.members.map((m) => ({ id: `u:${m.id}`, name: m.name })),
+    ...roster.placeholders.map((p) => ({ id: `p:${p.id}`, name: `${p.name}${p.archived ? ' (retirado)' : ''}` })),
+  ];
+  const days = daysBetween(period.from, period.to);
+  const today = todayKey();
+
+  const openDay = (key: string, name: string, day: string) => {
+    // Los días de un ficticio ya sustituido son historial: no se cambian.
+    const archived = roster.placeholders.some((p) => p.archived && key === `p:${p.id}`);
+    if (group.permissions.editRoster && !archived) setEditing({ key, name, day });
+  };
+  // En el año las casillas son muy pequeñas para tocarlas: tocar un mes lo abre.
+  const openMonth = (month: string) => { setAnchor(`${month}-01`); setMode('month'); };
+
+  const usedTypes = roster.types.filter((t) => roster.assignments.some((a) => a.shiftTypeId === t.id));
+
+  return (
+    <Screen>
+      {header}
+
+      {/* Mío / Grupo */}
+      {isMember && canSeeGroup && (
+        <View style={local.tabs}>
+          {(['mine', 'group'] as const).map((v) => (
+            <Pressable key={v} style={[local.tab, current === v && local.tabActive]} onPress={() => setWho(v)}>
+              <Text style={[local.tabText, current === v && local.tabTextActive]}>{v === 'mine' ? 'Mi cuadrante' : 'Grupo'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      {current === 'mine' && myId && mode === 'week' && (
+        <MyWeek days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)} />
+      )}
+      {current === 'mine' && myId && mode === 'month' && (
+        <MyCalendar days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)} />
+      )}
+      {current === 'mine' && myId && mode === 'year' && (
+        <MyYear days={days} today={today} cell={(day) => cell(myKey!, day)} onPressMonth={openMonth} />
+      )}
+      {current === 'group' && mode === 'month' && (
+        <GroupCalendar days={days} today={today} members={rows} cell={cell} onPress={setDayList} />
+      )}
+      {current === 'group' && mode === 'month' && rows.length > 0 && <Text style={styles.section}>Por persona</Text>}
+      {current === 'group' && (
+        <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'}
+          onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} />
+      )}
+
+      <Text style={styles.hint}>
+        Los días en blanco son libres.
+        {mode === 'year' ? ' Toca un mes para verlo en grande.' : group.permissions.editRoster ? ' Toca una casilla para cambiarla.' : ''}
+      </Text>
+
+      {usedTypes.length > 0 && (
+        <View style={styles.wrap}>
+          {usedTypes.map((t) => (
+            <View key={t.id} style={local.legendItem}>
+              <Chip type={t} />
+              <Text style={styles.hint}>{t.name}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {group.permissions.editRoster && (
+        <Planning groupId={groupId} shared={shared} members={roster.members} placeholders={roster.placeholders.filter((p) => !p.archived)}
+          onChanged={() => { void groupLoad.reload(); void rosterLoad.reload(); }} />
+      )}
+
+      {group.permissions.configure && (
+        <RosterSettings groupId={groupId} settings={group.settings} onChanged={() => { void groupLoad.reload(); void rosterLoad.reload(); }} />
+      )}
+
+      {dayList && (
+        <DayList
+          day={dayList} members={rows} cell={cell} canEdit={group.permissions.editRoster}
+          onClose={() => setDayList(null)}
+          onPick={(key, name) => {
+            // iOS no abre una hoja mientras otra se está cerrando: se espera a que termine.
+            const day = dayList;
+            setDayList(null);
+            setTimeout(() => openDay(key, name, day), 450);
+          }}
+        />
+      )}
+
+      {editing && (
+        <DayEditor
+          groupId={groupId}
+          editing={editing}
+          types={roster.types.filter((t) => !t.archived)}
+          current={cell(editing.key, editing.day)}
+          allowMix={group.settings.shiftAndAbsenceSameDay}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); void rosterLoad.reload(); }}
+        />
+      )}
+    </Screen>
+  );
+}
+
+/** Semana: un día por fila, con el nombre y el horario de lo que toca. */
+function MyWeek({ days, today, cell, onPress }: {
+  days: CalendarDay[]; today: string; cell: (day: string) => ShiftType[]; onPress: (day: string) => void;
+}) {
+  return (
+    <View>
+      {days.map((d) => {
+        const types = cell(d.key);
+        return (
+          <Pressable key={d.key} style={[styles.row, styles.actions, d.weekday >= 5 && local.weekend]} onPress={() => onPress(d.key)}>
+            <View style={local.weekDayLabel}>
+              <Text style={[local.weekday, d.key === today && local.todayText]}>{WEEKDAYS[d.weekday]}</Text>
+              <Text style={[local.weekDayNumber, d.key === today && local.todayText]}>{d.number}</Text>
+            </View>
+            <Cell types={types} size={34} />
+            <View style={styles.flex}>
+              {types.length === 0 && <Text style={styles.hint}>Libre</Text>}
+              {types.map((t) => (
+                <Text key={t.id} style={styles.rowTitle}>
+                  {t.name}{t.kind === 'shift' && t.startsAt ? <Text style={styles.hint}>{`  ${hoursLabel(t)}`}</Text> : null}
+                </Text>
+              ))}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Año: doce meses pequeños, dos por fila. */
+function MyYear({ days, today, cell, onPressMonth }: {
+  days: CalendarDay[]; today: string; cell: (day: string) => ShiftType[]; onPressMonth: (month: string) => void;
+}) {
+  const months = [...new Set(days.map((d) => d.month))];
+  return (
+    <View style={local.yearGrid}>
+      {months.map((month) => {
+        const monthDays = days.filter((d) => d.month === month);
+        const blanks = monthDays[0]?.weekday ?? 0;
+        return (
+          <Pressable key={month} style={local.miniMonth} onPress={() => onPressMonth(month)}>
+            <Text style={local.miniTitle}>{MONTHS[Number(month.slice(5)) - 1]}</Text>
+            <View style={local.week}>
+              {Array.from({ length: blanks }, (_, i) => <View key={`b${i}`} style={local.miniCell} />)}
+              {monthDays.map((d) => {
+                const types = cell(d.key);
+                return (
+                  <View key={d.key} style={local.miniCell}>
+                    <View style={[local.miniDot, { backgroundColor: types[0]?.color ?? (d.weekday >= 5 ? '#eceef1' : '#f6f7f9') },
+                      d.key === today && local.miniToday]} />
+                  </View>
+                );
+              })}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Casilla de color con la abreviatura del turno o la ausencia. */
+function Chip({ type, size = 30 }: { type: ShiftType; size?: number }) {
+  return (
+    <View style={[local.chip, { width: size, height: size, backgroundColor: type.color }]}>
+      <Text style={[local.chipText, { color: textColorOn(type.color) }]}>{shortLabel(type.name)}</Text>
+    </View>
+  );
+}
+
+/** Una casilla del cuadrante: vacía (Libre), un tipo, o dos (turno y ausencia, C4). */
+function Cell({ types, size }: { types: ShiftType[]; size: number }) {
+  if (types.length === 0) return <View style={{ width: size, height: size }} />;
+  if (types.length === 1) return <Chip type={types[0]!} size={size} />;
+  return (
+    <View style={[local.chip, { width: size, height: size, overflow: 'hidden', flexDirection: 'row' }]}>
+      {types.map((t) => (
+        <View key={t.id} style={{ flex: 1, backgroundColor: t.color, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={[local.chipTextSmall, { color: textColorOn(t.color) }]}>{shortLabel(t.name)[0]}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Un día del calendario del mes: la casilla entera del color de lo que toca y
+ * su abreviatura. Si ese día hay dos cosas (por ejemplo, turno y ausencia),
+ * mitad y mitad, cada una con su color y su abreviatura.
+ */
+function DayBox({ day, today, types, onPress }: {
+  day: CalendarDay; today: string; types: ShiftType[]; onPress: () => void;
+}) {
+  const shown = types.slice(0, 2);
+  const single = shown.length === 1 ? shown[0]! : null;
+  const ink = single ? textColorOn(single.color) : '#333';
+  return (
+    <Pressable onPress={onPress}
+        style={[local.dayBox, shown.length === 0 && (day.weekday >= 5 ? local.weekend : local.emptyDay), day.key === today && local.todayBox]}>
+        {shown.length === 2 && (
+          <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+            {shown.map((t) => (
+              <View key={t.id} style={[local.half, { backgroundColor: t.color }]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}
+                  style={[local.halfLabel, { color: textColorOn(t.color) }]}>{shortLabel(t.name)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        {single && <View style={[StyleSheet.absoluteFill, { backgroundColor: single.color }]} />}
+        <Text style={[local.boxNumber, { color: ink }, shown.length === 2 && local.boxNumberOnHalves]}>{day.number}</Text>
+        {single && <Text numberOfLines={1} style={[local.boxLabel, { color: ink }]}>{shortLabel(single.name)}</Text>}
+      </Pressable>
+  );
+}
+
+/**
+ * Lo que se pinta un día en el calendario del grupo. Con el «Turno del grupo»
+ * (O2), su turno. Si no, lo que más gente tiene ese día (hasta dos cosas).
+ * Para ver a cada persona se toca el día.
+ */
+function groupDayTypes(members: { id: string }[], cell: (key: string, day: string) => ShiftType[], day: string): ShiftType[] {
+  if (members.some((m) => m.id === 'plan')) return cell('plan', day);
+  const count = new Map<string, { type: ShiftType; n: number }>();
+  for (const m of members) {
+    for (const t of cell(m.id, day)) {
+      const c = count.get(t.id);
+      if (c) c.n += 1;
+      else count.set(t.id, { type: t, n: 1 });
+    }
+  }
+  return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 2).map((c) => c.type);
+}
+
+/**
+ * Mes en filas de 7 (de lunes a domingo). Todas las casillas miden lo mismo,
+ * también los huecos antes del día 1 y después del último.
+ */
+function MonthGrid({ days, renderDay }: { days: CalendarDay[]; renderDay: (day: CalendarDay) => ReactNode }) {
+  const blanks = days[0]?.weekday ?? 0;
+  const slots: (CalendarDay | null)[] = [...Array<null>(blanks).fill(null), ...days];
+  while (slots.length % 7) slots.push(null);
+  const weeks = Array.from({ length: slots.length / 7 }, (_, i) => slots.slice(i * 7, i * 7 + 7));
+  return (
+    <View style={local.monthGrid}>
+      <View style={local.monthRow}>
+        {WEEKDAYS.map((w) => <Text key={w} style={[local.weekday, local.monthSlot]}>{w}</Text>)}
+      </View>
+      {weeks.map((week, i) => (
+        <View key={i} style={local.monthRow}>
+          {week.map((d, j) => <View key={d?.key ?? `b${j}`} style={local.monthSlot}>{d ? renderDay(d) : null}</View>)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Casilla de la tabla de la semana que ocupa todo su hueco, del color de lo que toca. */
+function FillCell({ types, weekend }: { types: ShiftType[]; weekend: boolean }) {
+  const single = types.length === 1 ? types[0]! : null;
+  return (
+    <View style={[local.fill, types.length === 0 && (weekend ? local.weekend : local.emptyDay)]}>
+      {types.length > 1 && (
+        <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
+          {types.map((t) => <View key={t.id} style={{ flex: 1, backgroundColor: t.color }} />)}
+        </View>
+      )}
+      {single && <View style={[StyleSheet.absoluteFill, { backgroundColor: single.color }]} />}
+      {types.length > 0 && (
+        <Text style={[local.chipText, { color: single ? textColorOn(single.color) : '#111' }]}>
+          {single ? shortLabel(single.name) : types.map((t) => shortLabel(t.name)[0]).join('')}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function MyCalendar({ days, today, cell, onPress }: {
+  days: CalendarDay[]; today: string; cell: (day: string) => ShiftType[]; onPress: (day: string) => void;
+}) {
+  return (
+    <MonthGrid days={days} renderDay={(d) => <DayBox day={d} today={today} types={cell(d.key)} onPress={() => onPress(d.key)} />} />
+  );
+}
+
+const EMPTY_GROUP = 'Aún no hay nadie en el grupo. Puedes preparar el cuadrante con empleados ficticios (abajo) o invitar a alguien.';
+const CELL = 34;
+const FIT_ROW = 44;
+const FIT_NAME = 78;
+const COMPACT = 8;
+const COMPACT_ROW = 26;
+const NAME_WIDTH = 92;
+
+/**
+ * Tabla del grupo: una fila por persona y una columna por día. En el año
+ * (compact) las casillas son finas, sin letras, y se toca el mes para abrirlo.
+ */
+function GroupTable({ days, today, members, myId, cell, compact, fit = false, onPress, onPressMonth }: {
+  days: CalendarDay[]; today: string; members: { id: string; name: string }[]; myId?: string;
+  cell: (userId: string, day: string) => ShiftType[]; compact: boolean;
+  /** Semana (V2): las 7 columnas ocupan el ancho de la pantalla, sin desplazarse. */
+  fit?: boolean;
+  onPress: (userId: string, name: string, day: string) => void; onPressMonth: (month: string) => void;
+}) {
+  const width = compact ? COMPACT : CELL;
+  if (fit) {
+    return (
+      <View>
+        <View style={{ flexDirection: 'row' }}>
+          <View style={{ width: FIT_NAME }} />
+          {days.map((d) => (
+            <View key={d.key} style={[local.headerCell, local.fitColumn, d.weekday >= 5 && local.weekend]}>
+              <Text style={local.weekday}>{WEEKDAYS[d.weekday]}</Text>
+              <Text style={[local.dayNumber, d.key === today && local.today]}>{d.number}</Text>
+            </View>
+          ))}
+        </View>
+        {members.length === 0 && <Text style={[styles.hint, { marginTop: 8 }]}>{EMPTY_GROUP}</Text>}
+        {members.map((m) => (
+          <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={[local.nameCell, { width: FIT_NAME, height: FIT_ROW }]}>
+              <Text numberOfLines={2} style={[styles.rowTitle, { fontSize: 14 }, m.id === myId && { fontWeight: '700' }]}>{m.name}</Text>
+            </View>
+            {days.map((d) => (
+              <Pressable key={d.key} style={[local.fitColumn, local.fitCell, { height: FIT_ROW }]}
+                onPress={() => onPress(m.id, m.name, d.key)}>
+                <FillCell types={cell(m.id, d.key)} weekend={d.weekday >= 5} />
+              </Pressable>
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  }
+  if (members.length === 0) return <Text style={styles.hint}>{EMPTY_GROUP}</Text>;
+  const months = [...new Set(days.map((d) => d.month))];
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      <View style={{ width: NAME_WIDTH }}>
+        <View style={local.headerCell} />
+        {members.map((m) => (
+          <View key={m.id} style={[local.nameCell, compact && { height: COMPACT_ROW }]}>
+            <Text numberOfLines={1} style={[styles.rowTitle, m.id === myId && { fontWeight: '700' }]}>{m.name}</Text>
+          </View>
+        ))}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator>
+        <View>
+          {compact ? (
+            <View style={{ flexDirection: 'row' }}>
+              {months.map((month) => (
+                <Pressable key={month} onPress={() => onPressMonth(month)}
+                  style={[local.headerCell, local.monthHeader, { width: days.filter((d) => d.month === month).length * width }]}>
+                  <Text style={local.monthHeaderText}>{MONTHS[Number(month.slice(5)) - 1]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row' }}>
+              {days.map((d) => (
+                <View key={d.key} style={[local.headerCell, { width }, d.weekday >= 5 && local.weekend]}>
+                  <Text style={local.weekday}>{WEEKDAYS[d.weekday]}</Text>
+                  <Text style={[local.dayNumber, d.key === today && local.today]}>{d.number}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {members.map((m) => (
+            <View key={m.id} style={{ flexDirection: 'row' }}>
+              {days.map((d) => compact ? (
+                <View key={d.key} style={[local.compactCell, d.number === 1 && local.monthStart]}>
+                  <View style={[local.compactBar, { backgroundColor: cell(m.id, d.key)[0]?.color ?? (d.weekday >= 5 ? '#eceef1' : '#f6f7f9') },
+                    d.key === today && local.miniToday]} />
+                </View>
+              ) : (
+                <Pressable key={d.key} style={[local.tableCell, { width }, d.weekday >= 5 && local.weekend]}
+                  onPress={() => onPress(m.id, m.name, d.key)}>
+                  <Cell types={cell(m.id, d.key)} size={CELL - 4} />
+                </Pressable>
+              ))}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Calendario del grupo, del 1 al último día del mes: cada día, del color de lo que toca (groupDayTypes). */
+function GroupCalendar({ days, today, members, cell, onPress }: {
+  days: CalendarDay[]; today: string; members: { id: string; name: string }[];
+  cell: (userId: string, day: string) => ShiftType[]; onPress: (day: string) => void;
+}) {
+  return (
+    <MonthGrid days={days}
+      renderDay={(d) => <DayBox day={d} today={today} types={groupDayTypes(members, cell, d.key)} onPress={() => onPress(d.key)} />} />
+  );
+}
+
+/** Un día del grupo: quién tiene qué. El administrador toca a una persona para cambiar su día. */
+function DayList({ day, members, cell, canEdit, onClose, onPick }: {
+  day: string; members: { id: string; name: string }[]; cell: (userId: string, day: string) => ShiftType[];
+  canEdit: boolean; onClose: () => void; onPick: (userId: string, name: string) => void;
+}) {
+  return (
+    <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={[styles.title, { textTransform: 'capitalize' }]}>{dayTitle(day)}</Text>
+        {members.length === 0 && <Text style={styles.hint}>{EMPTY_GROUP}</Text>}
+        {members.map((m) => {
+          const types = cell(m.id, day);
+          return (
+            <Pressable key={m.id} style={[styles.row, styles.actions]} disabled={!canEdit} onPress={() => onPick(m.id, m.name)}>
+              <Cell types={types} size={34} />
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{m.name}</Text>
+                <Text style={styles.hint}>{types.length ? types.map((t) => t.name).join(' + ') : 'Libre'}</Text>
+              </View>
+              {canEdit && <Text style={local.arrowText}>›</Text>}
+            </Pressable>
+          );
+        })}
+        <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
+      </ScrollView>
+    </Modal>
+  );
+}
+
+/**
+ * Organizar el cuadrante (O1 a O5): cómo funciona el grupo y empleados ficticios
+ * para prepararlo antes de que entre la gente. Solo para administradores.
+ */
+function Planning({ groupId, shared, members, placeholders, onChanged }: {
+  groupId: string; shared: boolean; members: { id: string; name: string }[]; placeholders: Placeholder[]; onChanged: () => void;
+}) {
+  const router = useRouter();
+  const [newName, setNewName] = useState('');
+  const [open, setOpen] = useState<Placeholder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+      setError(null);
+      onChanged();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  return (
+    <>
+      <Text style={styles.section}>Organizar el cuadrante</Text>
+      <View style={local.tabs}>
+        {([['shared', 'Mismo turno para todos'], ['individual', 'Turnos distintos']] as const).map(([mode, label]) => (
+          <Pressable key={mode} style={[local.tab, (mode === 'shared') === shared && local.tabActive]}
+            onPress={() => run(() => api.updateGroupSettings(groupId, { rosterMode: mode }))}>
+            <Text style={[local.tabText, (mode === 'shared') === shared && local.tabTextActive]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.hint}>
+        {shared
+          ? 'Pon el «Turno del grupo» de cada día: vale para todos los miembros, también para los que entren después. Si a alguien le cambias un día, ese día manda lo suyo.'
+          : 'Asigna los turnos a cada persona. Para preparar el cuadrante antes de que entre la gente, usa empleados ficticios.'}
+      </Text>
+
+      <Pressable style={styles.buttonSecondary} onPress={() => router.push({ pathname: '/group/[groupId]/ciclos', params: { groupId } })}>
+        <Text style={styles.buttonSecondaryText}>Ciclos: repetir turnos en bucle</Text>
+      </Pressable>
+
+      <Text style={[styles.rowTitle, { marginTop: 8, fontWeight: '600' }]}>Empleados ficticios</Text>
+      <Text style={styles.hint}>Solo los ves tú. Cuando entre alguien de verdad, lo sustituyes y se queda con sus turnos.</Text>
+      {placeholders.map((p) => (
+        <Pressable key={p.id} style={[styles.row, styles.actions]} onPress={() => setOpen(p)}>
+          <Text style={[styles.rowTitle, styles.flex]}>{p.name}</Text>
+          <Text style={local.arrowText}>›</Text>
+        </Pressable>
+      ))}
+      <View style={styles.actions}>
+        <TextInput style={[styles.input, styles.flex]} value={newName} onChangeText={setNewName} maxLength={40}
+          placeholder={`Empleado ${placeholders.length + 1}`} />
+        <Pressable style={[styles.button, { paddingHorizontal: 16 }]}
+          onPress={() => run(async () => { await api.createPlaceholder(groupId, newName.trim() || `Empleado ${placeholders.length + 1}`); setNewName(''); })}>
+          <Text style={styles.buttonText}>Añadir</Text>
+        </Pressable>
+      </View>
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      {open && (
+        <PlaceholderSheet groupId={groupId} placeholder={open} members={members}
+          onClose={() => setOpen(null)} onDone={() => { setOpen(null); onChanged(); }} />
+      )}
+    </>
+  );
+}
+
+/** Un empleado ficticio: renombrarlo, sustituirlo por alguien real desde una fecha (O4) o retirarlo. */
+function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
+  groupId: string; placeholder: Placeholder; members: { id: string; name: string }[]; onClose: () => void; onDone: () => void;
+}) {
+  const [name, setName] = useState(placeholder.name);
+  const [who, setWho] = useState<string | null>(null);
+  const [from, setFrom] = useState(toSpanishDate(todayKey()));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onDone();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  const replace = () => {
+    const day = fromSpanishDate(from);
+    if (!who) return setError('Elige quién lo sustituye');
+    if (!day) return setError('Escribe la fecha así: 15/03/2027');
+    const person = members.find((m) => m.id === who)?.name ?? '';
+    Alert.alert(`¿Sustituir a «${placeholder.name}» por ${person}?`,
+      `${person} se queda con sus turnos desde el ${from}. Lo que tuviera esos días se cambia por lo del ficticio.`,
+      [{ text: 'Cancelar', style: 'cancel' }, { text: 'Sustituir', onPress: () => run(() => api.replacePlaceholder(groupId, placeholder.id, who, day)) }]);
+  };
+
+  return (
+    <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>{placeholder.name}</Text>
+
+        <Text style={styles.section}>Nombre</Text>
+        <View style={styles.actions}>
+          <TextInput style={[styles.input, styles.flex]} value={name} onChangeText={setName} maxLength={40} />
+          <Pressable style={[styles.button, { paddingHorizontal: 16 }]} disabled={busy || !name.trim()}
+            onPress={() => run(() => api.updatePlaceholder(groupId, placeholder.id, { name: name.trim() }))}>
+            <Text style={styles.buttonText}>Guardar</Text>
+          </Pressable>
+        </View>
+
+        <Text style={styles.section}>Sustituir por un empleado</Text>
+        {members.length === 0 && <Text style={styles.hint}>Todavía no hay nadie en el grupo. Cuando alguien entre, podrás sustituirlo aquí.</Text>}
+        {members.map((m) => (
+          <Pressable key={m.id} style={[styles.row, styles.actions, who === m.id && local.optionOn]} onPress={() => setWho(m.id)}>
+            <Text style={[styles.rowTitle, styles.flex]}>{m.name}</Text>
+            {who === m.id && <Text style={local.check}>✓</Text>}
+          </Pressable>
+        ))}
+        {members.length > 0 && (
+          <>
+            <Text style={styles.hint}>Desde el día (DD/MM/AAAA)</Text>
+            <TextInput style={styles.input} value={from} onChangeText={setFrom} keyboardType="numbers-and-punctuation" maxLength={10} />
+            <Pressable style={styles.button} disabled={busy} onPress={replace}>
+              <Text style={styles.buttonText}>Sustituir</Text>
+            </Pressable>
+          </>
+        )}
+
+        {error && <Text style={styles.error}>{error}</Text>}
+        <Pressable disabled={busy} onPress={() => Alert.alert(`¿Retirar a «${placeholder.name}»?`, 'Deja de usarse. Sus días ya puestos se conservan como historial.',
+          [{ text: 'Cancelar', style: 'cancel' }, { text: 'Retirar', style: 'destructive', onPress: () => run(() => api.updatePlaceholder(groupId, placeholder.id, { archived: true })) }])}>
+          <Text style={[styles.link, styles.danger]}>Retirar</Text>
+        </Pressable>
+        <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
+      </ScrollView>
+    </Modal>
+  );
+}
+
+/** Elegir qué tiene una persona un día: un turno, una ausencia, los dos si el grupo lo permite (C4), o nada (Libre). */
+function DayEditor({ groupId, editing, types, current, allowMix, onClose, onSaved }: {
+  groupId: string; editing: Editing; types: ShiftType[]; current: ShiftType[]; allowMix: boolean;
+  onClose: () => void; onSaved: () => void;
+}) {
+  const [selected, setSelected] = useState<ShiftType[]>(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = (type: ShiftType) => {
+    if (selected.some((t) => t.id === type.id)) return setSelected(selected.filter((t) => t.id !== type.id));
+    // Uno de cada clase; y si el grupo no lo permite, turno o ausencia, no las dos cosas.
+    const others = selected.filter((t) => allowMix && t.kind !== type.kind);
+    setSelected([...others, type]);
+  };
+
+  async function save(ids: string[]) {
+    setBusy(true);
+    setError(null);
+    try {
+      const [kind, id] = editing.key.split(':');
+      if (kind === 'u') await api.setRosterDay(groupId, id!, editing.day, ids);
+      else if (kind === 'p') await api.setPlaceholderDay(groupId, id!, editing.day, ids);
+      else await api.setPlanDay(groupId, editing.day, ids);
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
+  const section = (kind: ShiftType['kind'], title: string) => (
+    <>
+      <Text style={styles.section}>{title}</Text>
+      {types.filter((t) => t.kind === kind).map((t) => {
+        const on = selected.some((s) => s.id === t.id);
+        return (
+          <Pressable key={t.id} style={[styles.row, styles.actions, on && local.optionOn]} onPress={() => toggle(t)}>
+            <Chip type={t} />
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>{t.name}</Text>
+              {kind === 'shift' && <Text style={styles.hint}>{hoursLabel(t)}</Text>}
+            </View>
+            {on && <Text style={local.check}>✓</Text>}
+          </Pressable>
+        );
+      })}
+    </>
+  );
+
+  return (
+    <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title}>{dayTitle(editing.day)}</Text>
+        <Text style={styles.subtitle}>{editing.name}</Text>
+        {allowMix && <Text style={styles.hint}>Puedes elegir un turno y una ausencia a la vez.</Text>}
+        {section('shift', 'Turnos')}
+        {section('absence', 'Ausencias')}
+        {error && <Text style={styles.error}>{error}</Text>}
+        <Pressable style={styles.button} disabled={busy} onPress={() => save(selected.map((t) => t.id))}>
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Guardar</Text>}
+        </Pressable>
+        <Pressable style={styles.buttonSecondary} disabled={busy} onPress={() => save([])}>
+          <Text style={styles.buttonSecondaryText}>Dejar el día libre (vacío)</Text>
+        </Pressable>
+        <Pressable onPress={onClose}><Text style={styles.link}>Cancelar</Text></Pressable>
+      </ScrollView>
+    </Modal>
+  );
+}
+
+/** Ajustes del cuadrante que decide el administrador (C5, F1, C4). */
+function RosterSettings({ groupId, settings, onChanged }: { groupId: string; settings: GroupSettings; onChanged: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const change = async (patch: Partial<GroupSettings>) => {
+    try {
+      await api.updateGroupSettings(groupId, patch);
+      setError(null);
+      onChanged();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const row = (label: string, hint: string, value: boolean, key: keyof GroupSettings) => (
+    <View style={styles.row}>
+      <View style={styles.actions}>
+        <Text style={[styles.rowTitle, styles.flex]}>{label}</Text>
+        <Switch value={value} onValueChange={(v) => change({ [key]: v })} />
+      </View>
+      <Text style={styles.hint}>{hint}</Text>
+    </View>
+  );
+  return (
+    <>
+      <Text style={styles.section}>Ajustes del cuadrante</Text>
+      {row('Los trabajadores ven el de todos', 'Si lo apagas, cada trabajador solo ve su propio cuadrante.',
+        settings.collectiveRosterVisible, 'collectiveRosterVisible')}
+      {row('Mostrar el motivo de las ausencias', 'Los compañeros ven «Vacaciones», «Asuntos propios»… en vez de «Libre». Las ausencias de salud siempre salen como «Libre».',
+        settings.absenceReasonVisible, 'absenceReasonVisible')}
+      {row('Turno y ausencia el mismo día', 'Permite, por ejemplo, asuntos propios por la mañana y trabajar de tarde.',
+        settings.shiftAndAbsenceSameDay, 'shiftAndAbsenceSameDay')}
+      {error && <Text style={styles.error}>{error}</Text>}
+    </>
+  );
+}
+
+const local = StyleSheet.create({
+  arrow: { paddingHorizontal: 14, paddingVertical: 4 },
+  arrowText: { fontSize: 28, color: '#1f6feb' },
+  // Calendario del mes: ocupa casi todo el ancho (se come parte del margen de la pantalla).
+  monthGrid: { marginHorizontal: -16 },
+  monthRow: { flexDirection: 'row' },
+  // Las 7 casillas de una fila reparten el ancho a partes iguales.
+  monthSlot: { flex: 1, flexBasis: 0, minWidth: 0 },
+  fitCell: { padding: 2, alignItems: 'stretch' },
+  fill: { flex: 1, borderRadius: 6, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  dayBox: { height: 62, margin: 2, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  emptyDay: { backgroundColor: '#f6f7f9' },
+  todayBox: { borderWidth: 3, borderColor: '#111' },
+  boxNumber: { position: 'absolute', top: 3, left: 5, fontSize: 12, fontWeight: '600' },
+  boxNumberOnHalves: { color: '#111', backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 4, paddingHorizontal: 3, overflow: 'hidden' },
+  boxLabel: { fontSize: 17, fontWeight: '700', marginTop: 10 },
+  // Mitad del día: la abreviatura va un poco abajo para no tapar el número, que está arriba.
+  half: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 14, paddingHorizontal: 1, overflow: 'hidden' },
+  halfLabel: { fontSize: 14, fontWeight: '700' },
+  capitalize: { textTransform: 'capitalize' },
+  fitColumn: { flex: 1, alignItems: 'center' },
+  periodTitle: { textAlign: 'center', marginTop: 0, textTransform: 'capitalize' },
+  todayText: { color: '#1f6feb', fontWeight: '700' },
+  weekDayLabel: { width: 32, alignItems: 'center' },
+  weekDayNumber: { fontSize: 18, fontWeight: '600', color: '#333' },
+  yearGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
+  miniMonth: { width: '47%' },
+  miniTitle: { fontSize: 14, fontWeight: '600', textTransform: 'capitalize', marginBottom: 4 },
+  miniCell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 1.5 },
+  miniDot: { flex: 1, borderRadius: 3 },
+  miniToday: { borderWidth: 2, borderColor: '#111' },
+  monthHeader: { alignItems: 'flex-start', paddingLeft: 2, borderLeftWidth: 1, borderLeftColor: '#ddd' },
+  monthHeaderText: { fontSize: 12, color: '#1f6feb', textTransform: 'capitalize' },
+  compactCell: { width: COMPACT, height: COMPACT_ROW, paddingVertical: 3, paddingHorizontal: 0.5 },
+  compactBar: { flex: 1, borderRadius: 1 },
+  monthStart: { borderLeftWidth: 1, borderLeftColor: '#ddd' },
+  tabs: { flexDirection: 'row', backgroundColor: '#eef1f5', borderRadius: 8, padding: 3 },
+  tab: { flex: 1, paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
+  tabActive: { backgroundColor: '#fff' },
+  tabText: { fontSize: 15, color: '#555' },
+  tabTextActive: { color: '#111', fontWeight: '600' },
+  chip: { borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  chipText: { fontSize: 13, fontWeight: '700' },
+  chipTextSmall: { fontSize: 11, fontWeight: '700' },
+  week: { flexDirection: 'row', flexWrap: 'wrap' },
+  weekday: { fontSize: 12, color: '#777', textAlign: 'center' },
+  dayNumber: { fontSize: 13, color: '#333' },
+  today: { color: '#fff', backgroundColor: '#1f6feb', borderRadius: 10, overflow: 'hidden', paddingHorizontal: 5 },
+  weekend: { backgroundColor: '#f5f6f8' },
+  headerCell: { height: 40, justifyContent: 'center', alignItems: 'center' },
+  nameCell: { height: CELL, justifyContent: 'center', paddingRight: 6 },
+  tableCell: { height: CELL, alignItems: 'center', justifyContent: 'center' },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  optionOn: { backgroundColor: '#eaf2ff' },
+  check: { fontSize: 18, color: '#1f6feb', fontWeight: '700' },
+});
