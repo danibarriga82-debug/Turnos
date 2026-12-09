@@ -53,7 +53,7 @@ export default function RootLayout() {
           <Stack.Screen name="org/[orgId]" options={{ title: 'Organización' }} />
           <Stack.Screen name="group/[groupId]/index" options={{ title: 'Grupo' }} />
           <Stack.Screen name="group/[groupId]/invite" options={{ title: 'Invitar' }} />
-          <Stack.Screen name="group/[groupId]/requests" options={{ title: 'Solicitudes' }} />
+          <Stack.Screen name="group/[groupId]/requests" options={{ title: 'Solicitudes para entrar' }} />
           <Stack.Screen name="group/[groupId]/members" options={{ title: 'Miembros' }} />
           <Stack.Screen name="group/[groupId]/cuadrante" options={{ title: 'Cuadrante' }} />
           <Stack.Screen name="group/[groupId]/ciclos/index" options={{ title: 'Ciclos' }} />
@@ -62,6 +62,9 @@ export default function RootLayout() {
           <Stack.Screen name="group/[groupId]/turnos/index" options={{ title: 'Turnos y ausencias' }} />
           <Stack.Screen name="group/[groupId]/turnos/[typeId]" options={{ title: 'Turno o ausencia' }} />
           <Stack.Screen name="group/[groupId]/festivos" options={{ title: 'Festivos' }} />
+          <Stack.Screen name="group/[groupId]/solicitudes/index" options={{ title: 'Solicitudes' }} />
+          <Stack.Screen name="group/[groupId]/saldos" options={{ title: 'Saldos de días' }} />
+          <Stack.Screen name="group/[groupId]/solicitudes/nueva" options={{ title: 'Pedir' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />

@@ -199,7 +199,7 @@ describe('Invitaciones (fase 1)', () => {
   test('sin permiso de invitar no se obtiene el enlace', async () => {
     const group = await call('GET', `/groups/${groupId}`, { cookie: bruno });
     assert.deepEqual(group.body.permissions, {
-      invite: false, revokeInvitation: false, resolveJoinRequests: false, grantInvite: false, viewMembers: false, configure: false, delete: false,
+      invite: false, revokeInvitation: false, resolveJoinRequests: false, grantInvite: false, viewMembers: false, configure: false, delete: false, createRequest: false, resolveRequests: false,
       editRoster: false, viewCollectiveRoster: false,
     });
     assert.equal((await call('GET', `/groups/${groupId}/invitation`, { cookie: bruno })).status, 403);
@@ -885,5 +885,245 @@ describe('Borrar una organización (A6)', () => {
     assert.equal((await call('DELETE', `/organizations/${orgId}`, { cookie: ana })).status, 404);
     // La organización A sigue intacta.
     assert.equal((await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).status, 200);
+  });
+});
+
+describe('Solicitudes (R1, R2)', () => {
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  let brunoId = '';
+  const types: Record<string, string> = {};
+  const ask = (cookie: string, name: string, from: string, to: string, note?: string) =>
+    call('POST', `/groups/${groupId}/requests`, { cookie, body: { shiftTypeId: types[name], from, to, note } });
+  const carmenDays = async (from: string, to: string) => {
+    const res = await call('GET', `/groups/${groupId}/roster?from=${from}&to=${to}`, { cookie: ana });
+    const names = Object.fromEntries(Object.entries(types).map(([n, id]) => [id, n]));
+    return (res.body.assignments as { userId: string | null; day: string; shiftTypeId: string }[])
+      .filter((a) => a.userId === carmenId).map((a) => `${a.day} ${names[a.shiftTypeId]}`).sort();
+  };
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con solicitudes' } })).body.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    for (const cookie of [carmen, bruno]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      assert.equal((await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana })).status, 200);
+    }
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+    brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+  });
+
+  test('solo se puede pedir lo que el administrador activa', async () => {
+    const list = await call('GET', `/groups/${groupId}/requests`, { cookie: carmen });
+    assert.equal(list.body.canRequest, true);
+    assert.equal(list.body.canApprove, false);
+    assert.equal(list.body.delegation, null);
+    const no = await ask(carmen, 'Vacaciones', '2030-08-02', '2030-08-04');
+    assert.equal(no.status, 400);
+    assert.match(no.body.message, /no se puede pedir/);
+    assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Vacaciones']}`, { cookie: carmen, body: { requestable: true } })).status, 403);
+    for (const name of ['Vacaciones', 'Asuntos propios']) {
+      const res = await call('PATCH', `/groups/${groupId}/shift-types/${types[name]}`, { cookie: ana, body: { requestable: true } });
+      assert.equal(res.body.requestable, true);
+    }
+    // R5: solo se piden días libres, no turnos.
+    assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Tarde']}`, { cookie: ana, body: { requestable: true } })).status, 400);
+    assert.equal((await ask(carmen, 'Tarde', '2030-08-20', '2030-08-20')).status, 400);
+  });
+
+  test('pedir días: sin solapar, sin días pasados', async () => {
+    const res = await ask(carmen, 'Vacaciones', '2030-08-02', '2030-08-04', 'Viaje');
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.status, 'pending');
+    assert.equal(res.body.userName, 'Carmen');
+    assert.equal((await ask(carmen, 'Asuntos propios', '2030-08-04', '2030-08-04')).status, 409);
+    assert.equal((await ask(carmen, 'Asuntos propios', '2020-01-01', '2020-01-01')).status, 400);
+    assert.equal((await ask(carmen, 'Asuntos propios', '2030-08-10', '2030-08-09')).status, 400);
+  });
+
+  test('aprobar cambia el cuadrante; nadie más lo ve ni lo aprueba', async () => {
+    const pending = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body;
+    assert.equal(pending.canApprove, true);
+    assert.equal(pending.pending.length, 1);
+    const id = pending.pending[0].id as string;
+    assert.deepEqual((await call('GET', `/groups/${groupId}/requests`, { cookie: bruno })).body.pending, []);
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: bruno, body: {} })).status, 404);
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: carmen, body: {} })).status, 404);
+    const ok = await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: ana, body: { note: 'Disfrútalas' } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.status, 'approved');
+    assert.equal(ok.body.resolutionNote, 'Disfrútalas');
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${id}/reject`, { cookie: ana, body: {} })).status, 409);
+    assert.deepEqual(await carmenDays('2030-08-01', '2030-08-05'), ['2030-08-02 Vacaciones', '2030-08-03 Vacaciones', '2030-08-04 Vacaciones']);
+    const mine = (await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.mine;
+    assert.equal(mine[0].status, 'approved');
+  });
+
+  test('rechazar no toca el cuadrante; anular solo lo pendiente y propio', async () => {
+    const tarde = (await ask(carmen, 'Asuntos propios', '2030-09-01', '2030-09-01')).body.id as string;
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${tarde}/reject`, { cookie: ana, body: { note: 'Ese día no' } })).body.status, 'rejected');
+    assert.deepEqual(await carmenDays('2030-09-01', '2030-09-01'), []);
+    const again = (await ask(carmen, 'Asuntos propios', '2030-09-02', '2030-09-02')).body.id as string;
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${again}/cancel`, { cookie: bruno })).status, 404);
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${again}/cancel`, { cookie: carmen })).body.status, 'cancelled');
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${again}/cancel`, { cookie: carmen })).status, 409);
+  });
+
+  test('delegar la aprobación en un miembro; nadie aprueba lo suyo', async () => {
+    assert.equal((await call('PUT', `/groups/${groupId}/requests/delegation`, { cookie: bruno, body: { enabled: true, delegateId: brunoId } })).status, 403);
+    assert.equal((await call('PUT', `/groups/${groupId}/requests/delegation`, { cookie: ana, body: { enabled: true, delegateId: null } })).status, 400);
+    const set = await call('PUT', `/groups/${groupId}/requests/delegation`, { cookie: ana, body: { enabled: true, delegateId: brunoId } });
+    assert.deepEqual(set.body, { enabled: true, delegateId: brunoId, delegateName: 'Bruno' });
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: bruno })).body.permissions.resolveRequests, true);
+
+    const id = (await ask(carmen, 'Asuntos propios', '2030-10-01', '2030-10-01')).body.id as string;
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: bruno, body: {} })).body.status, 'approved');
+    assert.deepEqual(await carmenDays('2030-10-01', '2030-10-01'), ['2030-10-01 Asuntos propios']);
+
+    const own = (await ask(bruno, 'Asuntos propios', '2030-10-02', '2030-10-02')).body.id as string;
+    const self = await call('POST', `/groups/${groupId}/requests/${own}/approve`, { cookie: bruno, body: {} });
+    assert.equal(self.status, 403);
+    assert.match(self.body.message, /tus propias solicitudes/);
+    assert.ok(!(await call('GET', `/groups/${groupId}/requests`, { cookie: bruno })).body.pending.some((r: { id: string }) => r.id === own));
+
+    await call('PUT', `/groups/${groupId}/requests/delegation`, { cookie: ana, body: { enabled: false, delegateId: brunoId } });
+    assert.equal((await call('GET', `/groups/${groupId}/requests`, { cookie: bruno })).body.canApprove, false);
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${own}/reject`, { cookie: bruno, body: {} })).status, 404);
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${own}/approve`, { cookie: ana, body: {} })).status, 200);
+  });
+
+  test('en modalidad de solo consulta no se pide', async () => {
+    await sql(ownerUrl, `UPDATE group_memberships SET access_mode = 'read_only' WHERE group_id = '${groupId}' AND user_id = '${carmenId}'`);
+    assert.equal((await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.canRequest, false);
+    assert.equal((await ask(carmen, 'Asuntos propios', '2030-11-01', '2030-11-01')).status, 403);
+    await sql(ownerUrl, `UPDATE group_memberships SET access_mode = 'requests' WHERE group_id = '${groupId}' AND user_id = '${carmenId}'`);
+  });
+
+  test('límite de personas libres el mismo día: avisa, no bloquea (R6)', async () => {
+    assert.equal((await call('PUT', `/groups/${groupId}/requests/settings`, { cookie: carmen, body: { dailyLimit: 1, visibleToMembers: false } })).status, 403);
+    const set = await call('PUT', `/groups/${groupId}/requests/settings`, { cookie: ana, body: { dailyLimit: 1, visibleToMembers: false } });
+    assert.deepEqual(set.body, { dailyLimit: 1, visibleToMembers: false });
+    const a = (await ask(carmen, 'Vacaciones', '2030-12-01', '2030-12-03')).body.id as string;
+    let list = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body;
+    assert.deepEqual(list.settings, { dailyLimit: 1, visibleToMembers: false });
+    assert.deepEqual(list.pending.find((r: { id: string }) => r.id === a).fullDays, []);
+    const b = (await ask(bruno, 'Asuntos propios', '2030-12-03', '2030-12-04')).body.id as string;
+    list = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body;
+    const full = (id: string) => list.pending.find((r: { id: string }) => r.id === id).fullDays;
+    assert.deepEqual(full(a), [{ day: '2030-12-03', approved: 0, pending: 2 }]);
+    assert.deepEqual(full(b), [{ day: '2030-12-03', approved: 0, pending: 2 }]);
+    // Aprobada una, el día sigue lleno; el administrador puede aprobar la otra igualmente.
+    await call('POST', `/groups/${groupId}/requests/${a}/approve`, { cookie: ana, body: {} });
+    list = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body;
+    assert.deepEqual(full(b), [{ day: '2030-12-03', approved: 1, pending: 1 }]);
+    assert.equal((await call('POST', `/groups/${groupId}/requests/${b}/approve`, { cookie: ana, body: {} })).status, 200);
+    // Los ajustes solo llegan a quien administra.
+    assert.equal((await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.settings, null);
+  });
+
+  test('quién ha pedido: solo si el administrador lo permite, sin motivo de salud (R7)', async () => {
+    assert.deepEqual((await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.board, []);
+    const admin = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body.board as { userName: string; from: string }[];
+    assert.ok(admin.some((e) => e.userName === 'Carmen' && e.from === '2030-12-01'));
+    await call('PUT', `/groups/${groupId}/requests/settings`, { cookie: ana, body: { dailyLimit: null, visibleToMembers: true } });
+    const seen = (await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.board as { userName: string; shiftTypeId: string; status: string }[];
+    assert.ok(seen.length > 0);
+    assert.ok(seen.every((e) => e.userName === 'Bruno'));
+    assert.ok(seen.some((e) => e.shiftTypeId === types['Asuntos propios'] && e.status === 'approved'));
+  });
+});
+
+describe('Saldos (R3, R4)', () => {
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  let brunoId = '';
+  const types: Record<string, string> = {};
+  const vacation = async (cookie: string, userId: string) => {
+    const res = await call('GET', `/groups/${groupId}/balances?year=2030`, { cookie });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const person = (res.body.people as { userId: string; items: { shiftTypeId: string }[] }[]).find((p) => p.userId === userId);
+    return person?.items.find((i) => i.shiftTypeId === types['Vacaciones']) as
+      { allowed: number; adjusted: boolean; used: number; pending: number; remaining: number } | undefined;
+  };
+  const setDay = (userId: string, day: string, names: string[]) =>
+    call('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { cookie: ana, body: { shiftTypeIds: names.map((n) => types[n]) } });
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con saldos' } })).body.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    for (const cookie of [carmen, bruno]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana });
+    }
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+    brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+  });
+
+  test('las ausencias con días al año tienen saldo; cada uno ve el suyo', async () => {
+    assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Mañana']}`, { cookie: ana, body: { annualDays: 5 } })).status, 400);
+    const res = await call('PATCH', `/groups/${groupId}/shift-types/${types['Vacaciones']}`, { cookie: ana, body: { annualDays: 5, requestable: true } });
+    assert.equal(res.body.annualDays, 5);
+    const mine = (await call('GET', `/groups/${groupId}/balances?year=2030`, { cookie: carmen })).body;
+    assert.equal(mine.counts, 'work_days');
+    assert.equal(mine.canConfigure, false);
+    assert.deepEqual(mine.people.map((p: { name: string }) => p.name), ['Carmen']);
+    assert.deepEqual(mine.people[0].items, [{ shiftTypeId: types['Vacaciones'], allowed: 5, adjusted: false, used: 0, pending: 0, remaining: 5 }]);
+    const all = (await call('GET', `/groups/${groupId}/balances?year=2030`, { cookie: ana })).body;
+    assert.equal(all.people.length, 2);
+  });
+
+  test('solo descuenta los días que tocaba trabajar; lo pendiente también se ve', async () => {
+    for (const day of ['2030-03-04', '2030-03-05', '2030-03-06', '2030-03-07', '2030-03-08']) {
+      assert.equal((await setDay(carmenId, day, ['Mañana'])).status, 200);
+    }
+    // Del lunes 4 al domingo 10: 7 días, de los que trabajaba 5.
+    const created = await call('POST', `/groups/${groupId}/requests`, { cookie: carmen, body: { shiftTypeId: types['Vacaciones'], from: '2030-03-04', to: '2030-03-10' } });
+    assert.equal(created.body.days, 5);
+    assert.deepEqual(created.body.balance, { allowed: 5, adjusted: false, used: 0, pending: 5, remaining: 0 });
+    assert.deepEqual(await vacation(carmen, carmenId), { shiftTypeId: types['Vacaciones'], allowed: 5, adjusted: false, used: 0, pending: 5, remaining: 0 });
+    const pending = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body.pending[0];
+    assert.equal(pending.days, 5);
+    await call('POST', `/groups/${groupId}/requests/${pending.id}/approve`, { cookie: ana, body: {} });
+    assert.equal((await vacation(ana, carmenId))!.used, 5);
+    assert.equal((await vacation(ana, carmenId))!.remaining, 0);
+  });
+
+  test('con días naturales cuenta todos; el grupo elige', async () => {
+    assert.equal((await call('PUT', `/groups/${groupId}/balances/settings`, { cookie: carmen, body: { counts: 'calendar_days' } })).status, 403);
+    assert.deepEqual((await call('PUT', `/groups/${groupId}/balances/settings`, { cookie: ana, body: { counts: 'calendar_days' } })).body, { counts: 'calendar_days' });
+    assert.equal((await vacation(ana, carmenId))!.used, 7);
+    assert.equal((await vacation(ana, carmenId))!.remaining, -2);
+    await call('PUT', `/groups/${groupId}/balances/settings`, { cookie: ana, body: { counts: 'work_days' } });
+  });
+
+  test('lo puesto a mano también cuenta, y volver a guardar el día no lo pierde', async () => {
+    await setDay(brunoId, '2030-04-01', ['Vacaciones']); // ese día no trabajaba
+    assert.equal((await vacation(ana, brunoId))!.used, 0);
+    await setDay(brunoId, '2030-04-02', ['Mañana']);
+    await setDay(brunoId, '2030-04-02', ['Vacaciones']); // sí trabajaba
+    assert.equal((await vacation(ana, brunoId))!.used, 1);
+    await setDay(brunoId, '2030-04-02', ['Vacaciones']);
+    assert.equal((await vacation(ana, brunoId))!.used, 1);
+    await call('PUT', `/groups/${groupId}/balances/settings`, { cookie: ana, body: { counts: 'calendar_days' } });
+    assert.equal((await vacation(ana, brunoId))!.used, 2);
+    await call('PUT', `/groups/${groupId}/balances/settings`, { cookie: ana, body: { counts: 'work_days' } });
+  });
+
+  test('el administrador ajusta los días de una persona un año', async () => {
+    const body = { shiftTypeId: types['Vacaciones'], year: 2030, days: 10 };
+    assert.equal((await call('PUT', `/groups/${groupId}/balances/${carmenId}`, { cookie: carmen, body })).status, 403);
+    assert.equal((await call('PUT', `/groups/${groupId}/balances/${carmenId}`, { cookie: ana, body: { ...body, shiftTypeId: types['Mañana'] } })).status, 400);
+    const set = await call('PUT', `/groups/${groupId}/balances/${carmenId}`, { cookie: ana, body });
+    assert.deepEqual(set.body, { userId: carmenId, shiftTypeId: types['Vacaciones'], allowed: 10, adjusted: true, used: 5, pending: 0, remaining: 5 });
+    assert.equal((await vacation(ana, brunoId))!.allowed, 5);
+    const back = await call('PUT', `/groups/${groupId}/balances/${carmenId}`, { cookie: ana, body: { ...body, days: null } });
+    assert.equal(back.body.allowed, 5);
+    assert.equal(back.body.adjusted, false);
   });
 });

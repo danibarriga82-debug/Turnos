@@ -27,6 +27,7 @@ export default function ShiftTypesScreen() {
               <Text style={styles.rowTitle}>{t.name}{t.archived ? ' (retirado)' : ''}</Text>
               <Text style={styles.hint}>
                 {kind === 'shift' ? hoursLabel(t) : t.isHealth ? 'De salud: los compañeros la ven como «Libre»' : 'Ausencia'}
+                {t.requestable ? ' · Se puede pedir' : ''}
               </Text>
             </View>
           </Pressable>

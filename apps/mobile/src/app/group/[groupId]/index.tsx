@@ -37,7 +37,7 @@ export default function GroupScreen() {
     }
   }
 
-  const go = (screen: 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante') =>
+  const go = (screen: 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante' | 'solicitudes' | 'saldos') =>
     router.push({ pathname: `/group/[groupId]/${screen}`, params: { groupId } });
 
   if (!group && !error) return <View style={styles.center}><ActivityIndicator /></View>;
@@ -54,6 +54,17 @@ export default function GroupScreen() {
           {(group.myRole || group.permissions.viewCollectiveRoster) && (
             <Pressable style={styles.button} onPress={() => go('cuadrante')}>
               <Text style={styles.buttonText}>Cuadrante</Text>
+            </Pressable>
+          )}
+          {(group.permissions.createRequest || group.permissions.resolveRequests) && (
+            <Pressable style={styles.button} onPress={() => go('solicitudes')}>
+              <Text style={styles.buttonText}>{group.permissions.createRequest && group.permissions.resolveRequests ? 'Solicitudes'
+                : group.permissions.createRequest ? 'Pedir días libres y mis solicitudes' : 'Solicitudes de días libres'}</Text>
+            </Pressable>
+          )}
+          {(group.myRole || group.permissions.configure) && (
+            <Pressable style={styles.button} onPress={() => go('saldos')}>
+              <Text style={styles.buttonText}>Saldos de días</Text>
             </Pressable>
           )}
           {group.permissions.invite && (

@@ -55,6 +55,8 @@ export class GroupsController {
         delete: this.access.can(group, 'group.delete'),
         editRoster: this.access.can(group, 'calendar.edit'),
         viewCollectiveRoster: this.access.can(group, 'calendar.view_collective'),
+        createRequest: this.access.can(group, 'request.create'),
+        resolveRequests: (await this.db.query<{ ok: boolean }>('SELECT app.can_approve_requests($1) AS ok', [groupId]))[0]?.ok ?? false,
       },
     };
   }

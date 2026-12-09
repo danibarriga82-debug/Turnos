@@ -201,14 +201,18 @@ export class RosterController {
     const userId = owner !== 'group' && 'userId' in owner ? owner.userId : null;
     const placeholderId = owner !== 'group' && 'placeholderId' in owner ? owner.placeholderId : null;
     const sameOwner = 'user_id IS NOT DISTINCT FROM $2 AND placeholder_id IS NOT DISTINCT FROM $3';
+    // Saldos (R4): si a una persona se le pone una ausencia, se anota si ese día le tocaba trabajar.
+    const worked = userId
+      ? (await this.db.query<{ ok: boolean }>('SELECT app.had_shift($1, $2, $3::date) AS ok', [groupId, userId, day]))[0]?.ok ?? false
+      : false;
     // Todo en la misma transacción de la petición: si algo falla, el día queda como estaba.
     await this.db.query(`DELETE FROM roster_assignments WHERE group_id = $1 AND ${sameOwner} AND day = $4`,
       [groupId, userId, placeholderId, day]);
     for (const typeId of new Set(shiftTypeIds)) {
       await this.db.query(
-        `INSERT INTO roster_assignments (organization_id, group_id, user_id, placeholder_id, day, shift_type_id)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [group.organizationId, groupId, userId, placeholderId, day, typeId]);
+        `INSERT INTO roster_assignments (organization_id, group_id, user_id, placeholder_id, day, shift_type_id, on_work_day)
+         VALUES ($1, $2, $3, $4, $5, $6, $7 AND (SELECT kind = 'absence' FROM shift_types WHERE id = $6))`,
+        [group.organizationId, groupId, userId, placeholderId, day, typeId, worked]);
     }
     return this.db.query<RosterAssignment>(
       `SELECT user_id AS "userId", placeholder_id AS "placeholderId", to_char(day, 'YYYY-MM-DD') AS day,

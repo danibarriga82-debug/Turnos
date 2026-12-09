@@ -19,6 +19,10 @@ export interface Group {
     /** Borrar el grupo (A5): solo el administrador de la organización. */
     delete: boolean;
     editRoster: boolean; viewCollectiveRoster: boolean;
+    /** Hacer solicitudes (R1): miembros con la modalidad «con solicitudes». */
+    createRequest: boolean;
+    /** Aprobar solicitudes (R2): administradores y el responsable delegado. */
+    resolveRequests: boolean;
   };
 }
 export interface GroupSettings {
@@ -56,6 +60,10 @@ export interface ShiftType {
   startsAt2: string | null;
   endsAt2: string | null;
   isHealth: boolean;
+  /** Los trabajadores lo pueden pedir (R1). */
+  requestable: boolean;
+  /** Días al año de esta ausencia en el grupo (R3); null, sin saldo. */
+  annualDays: number | null;
   /** Ausencia de la lista fija: se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
@@ -66,7 +74,70 @@ export type ShiftTypeInput = {
   kind: 'shift' | 'absence'; name: string; color: string;
   startsAt: string | null; endsAt: string | null;
   startsAt2: string | null; endsAt2: string | null; isHealth: boolean;
+  requestable?: boolean;
+  annualDays?: number | null;
 };
+
+/** Saldo de una ausencia un año (R3): lo que tiene, lo gastado, lo pedido pendiente y lo que queda. */
+export interface BalanceItem {
+  shiftTypeId: string;
+  allowed: number;
+  /** Cantidad ajustada solo a esta persona. */
+  adjusted: boolean;
+  used: number;
+  pending: number;
+  /** Puede ser negativo si se ha pasado. */
+  remaining: number;
+}
+export type BalanceCounts = 'work_days' | 'calendar_days';
+export interface BalancesOverview {
+  year: number;
+  counts: BalanceCounts;
+  canConfigure: boolean;
+  people: { userId: string; name: string; items: BalanceItem[] }[];
+}
+
+/** Una solicitud de un trabajador (R1): un turno o una ausencia de un día a otro. */
+export interface ShiftRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  shiftTypeId: string;
+  from: string;
+  to: string;
+  note: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  resolutionNote: string | null;
+  /** Solo en las pendientes: días que descontaría (R4) y el saldo de esa ausencia (R3), si lo lleva. */
+  days?: number;
+  balance?: Omit<BalanceItem, 'shiftTypeId'> | null;
+  /** Para quien aprueba: días que, con lo pedido, superan el límite del grupo (R6). */
+  fullDays?: DayLoad[];
+}
+/** Ocupación de un día (R6): personas que ya libran y las que lo han pedido. */
+export interface DayLoad { day: string; approved: number; pending: number }
+/** Quién ha pedido días (R7). Sin motivo si es de salud y lo ve un compañero. */
+export interface BoardEntry {
+  id: string; userId: string; userName: string; shiftTypeId: string | null; from: string; to: string; status: 'pending' | 'approved';
+}
+/** Ajustes de las solicitudes del grupo: límite diario (R6) y visibilidad (R7). */
+export interface RequestSettings { dailyLimit: number | null; visibleToMembers: boolean }
+/** Delegación de la aprobación (R2): solo llega a los administradores. */
+export interface Delegation { enabled: boolean; delegateId: string | null; delegateName: string | null }
+export interface RequestsOverview {
+  canRequest: boolean;
+  canApprove: boolean;
+  mine: ShiftRequest[];
+  pending: ShiftRequest[];
+  recent: ShiftRequest[];
+  board: BoardEntry[];
+  /** Solo para administradores. */
+  settings: RequestSettings | null;
+  delegation: Delegation | null;
+}
 
 /** Lo que tiene una persona un día. Un día sin nada es Libre (C2). */
 /**
@@ -194,6 +265,21 @@ export const api = {
   shiftTypes: (groupId: string) => request<ShiftType[]>('GET', `/groups/${groupId}/shift-types`),
   createShiftType: (groupId: string, input: ShiftTypeInput) =>
     request<ShiftType>('POST', `/groups/${groupId}/shift-types`, input),
+  balances: (groupId: string, year: number) => request<BalancesOverview>('GET', `/groups/${groupId}/balances?year=${year}`),
+  setBalanceCounts: (groupId: string, counts: BalanceCounts) =>
+    request<{ counts: BalanceCounts }>('PUT', `/groups/${groupId}/balances/settings`, { counts }),
+  setAllowance: (groupId: string, userId: string, shiftTypeId: string, year: number, days: number | null) =>
+    request<BalanceItem>('PUT', `/groups/${groupId}/balances/${userId}`, { shiftTypeId, year, days }),
+  setRequestSettings: (groupId: string, settings: RequestSettings) =>
+    request<RequestSettings>('PUT', `/groups/${groupId}/requests/settings`, settings),
+  requests: (groupId: string) => request<RequestsOverview>('GET', `/groups/${groupId}/requests`),
+  createRequest: (groupId: string, input: { shiftTypeId: string; from: string; to: string; note?: string }) =>
+    request<ShiftRequest>('POST', `/groups/${groupId}/requests`, input),
+  cancelRequest: (groupId: string, requestId: string) => request<ShiftRequest>('POST', `/groups/${groupId}/requests/${requestId}/cancel`),
+  resolveRequest: (groupId: string, requestId: string, approve: boolean, note?: string) =>
+    request<ShiftRequest>('POST', `/groups/${groupId}/requests/${requestId}/${approve ? 'approve' : 'reject'}`, { note: note || undefined }),
+  setDelegation: (groupId: string, enabled: boolean, delegateId: string | null) =>
+    request<Delegation>('PUT', `/groups/${groupId}/requests/delegation`, { enabled, delegateId }),
   updateShiftType: (groupId: string, typeId: string, input: Partial<Omit<ShiftTypeInput, 'kind'>> & { archived?: boolean }) =>
     request<ShiftType>('PATCH', `/groups/${groupId}/shift-types/${typeId}`, input),
   joinWithInvitation: (token: string) => request<{ requestId: string; status: 'pending' }>('POST', `/invitations/${enc(token)}/join`),
