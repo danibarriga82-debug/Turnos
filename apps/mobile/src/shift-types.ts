@@ -25,7 +25,15 @@ export function hoursLabel(type: Pick<ShiftType, 'startsAt' | 'endsAt'> & Partia
   return `${type.startsAt} – ${type.endsAt}${second}${nextDay ? ' (acaba al día siguiente)' : ''}`;
 }
 
-/** Abreviatura para las casillas del cuadrante: «Ma» (Mañana), «AP» (Asuntos propios). */
+/**
+ * Abreviatura de un tipo en las casillas: la que manda la API, que no se
+ * repite dentro del grupo (A1); si no llega, la de dos letras.
+ */
+export function abbrOf(type: Pick<ShiftType, 'name'> & { abbr?: string }): string {
+  return type.abbr || shortLabel(type.name);
+}
+
+/** Abreviatura de dos letras: «Ma» (Mañana), «AP» (Asuntos propios). */
 export function shortLabel(name: string): string {
   const words = name.trim().split(' ').filter(Boolean);
   if (words.length >= 2) return (words[0]![0]! + words[1]![0]!).toUpperCase();

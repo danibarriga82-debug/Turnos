@@ -19,6 +19,9 @@ const SettingsInput = z.object({
   holidaysVisible: z.boolean().optional(),           // H1
   // Comunidad de los festivos; null = solo los de toda España.
   holidayRegion: z.enum(Object.keys(REGIONS) as [Region, ...Region[]]).nullable().optional(),
+  restCheck: z.boolean().optional(),                 // B2
+  minRestHours: z.number().min(0).max(48).multipleOf(0.5).optional(),
+  maxWeekHours: z.number().min(1).max(168).multipleOf(0.5).optional(),
 });
 type SettingsInput = z.infer<typeof SettingsInput>;
 
@@ -60,7 +63,7 @@ export class GroupsController {
   async updateSettings(@Param('groupId', ParseUUIDPipe) groupId: string, @Body(new ZodPipe(SettingsInput)) body: SettingsInput) {
     const group = await this.access.group(groupId);
     this.access.require(group, 'group.configure', 'Solo un administrador cambia la configuración del grupo');
-    const [row] = await this.db.query<Record<string, boolean | string | null>>(
+    const [row] = await this.db.query<Record<string, boolean | string | number | null>>(
       `UPDATE groups SET
          members_visible_to_workers = coalesce($2, members_visible_to_workers),
          collective_roster_visible  = coalesce($3, collective_roster_visible),
@@ -68,14 +71,19 @@ export class GroupsController {
          shift_and_absence_same_day = coalesce($5, shift_and_absence_same_day),
          roster_mode                = coalesce($6, roster_mode),
          holidays_visible           = coalesce($7, holidays_visible),
-         holiday_region             = CASE WHEN $8 THEN $9 ELSE holiday_region END
+         holiday_region             = CASE WHEN $8 THEN $9 ELSE holiday_region END,
+         rest_check_enabled         = coalesce($10, rest_check_enabled),
+         min_rest_hours             = coalesce($11, min_rest_hours),
+         max_week_hours             = coalesce($12, max_week_hours)
        WHERE id = $1
        RETURNING members_visible_to_workers AS "membersVisibleToWorkers", collective_roster_visible AS "collectiveRosterVisible",
                  absence_reason_visible AS "absenceReasonVisible", shift_and_absence_same_day AS "shiftAndAbsenceSameDay",
-                 roster_mode AS "rosterMode", holidays_visible AS "holidaysVisible", holiday_region AS "holidayRegion"`,
+                 roster_mode AS "rosterMode", holidays_visible AS "holidaysVisible", holiday_region AS "holidayRegion",
+                 rest_check_enabled AS "restCheck", min_rest_hours::float8 AS "minRestHours", max_week_hours::float8 AS "maxWeekHours"`,
       [groupId, body.membersVisibleToWorkers ?? null, body.collectiveRosterVisible ?? null,
         body.absenceReasonVisible ?? null, body.shiftAndAbsenceSameDay ?? null, body.rosterMode ?? null,
-        body.holidaysVisible ?? null, body.holidayRegion !== undefined, body.holidayRegion ?? null]);
+        body.holidaysVisible ?? null, body.holidayRegion !== undefined, body.holidayRegion ?? null,
+        body.restCheck ?? null, body.minRestHours ?? null, body.maxWeekHours ?? null]);
     return row;
   }
 

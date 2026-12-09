@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService, type GroupContext } from './access.js';
+import { abbreviations, baseAbbreviation } from './abbreviations.js';
 import { DbService } from './db/db.service.js';
 import { ZodPipe } from './validation.js';
 
@@ -63,6 +64,8 @@ export interface ShiftType {
   /** Ausencia de la lista fija (T2): se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
+  /** Abreviatura para las casillas del cuadrante, distinta de las demás del grupo (A1). */
+  abbr: string;
 }
 
 export const SHIFT_TYPE_SELECT = `SELECT id, kind, name, color,
@@ -70,6 +73,17 @@ export const SHIFT_TYPE_SELECT = `SELECT id, kind, name, color,
   to_char(starts_at2, 'HH24:MI') AS "startsAt2", to_char(ends_at2, 'HH24:MI') AS "endsAt2",
   is_health AS "isHealth", system_key IS NOT NULL AS fixed, archived_at IS NOT NULL AS archived
   FROM shift_types`;
+
+/**
+ * Añade a cada tipo su abreviatura (A1), calculada con todos los tipos del
+ * grupo para que sea la misma en cualquier pantalla.
+ */
+export async function withAbbreviations(db: DbService, groupId: string, rows: Omit<ShiftType, 'abbr'>[]): Promise<ShiftType[]> {
+  const all = await db.query<{ id: string; name: string }>(
+    `SELECT id, name FROM shift_types WHERE group_id = $1 ORDER BY archived_at IS NOT NULL, kind DESC, sort_order, created_at`, [groupId]);
+  const abbr = abbreviations(all);
+  return rows.map((r) => ({ ...r, abbr: abbr.get(r.id) ?? baseAbbreviation(r.name) }));
+}
 
 /** Tipos de turno y de ausencia de un grupo (decisiones B1, T1, T2). */
 @Controller('groups/:groupId/shift-types')
@@ -82,9 +96,9 @@ export class ShiftTypesController {
     const group = await this.access.group(groupId);
     this.requireMemberOrAdmin(group);
     const admin = this.access.can(group, 'group.configure');
-    return this.db.query<ShiftType>(
+    return withAbbreviations(this.db, groupId, await this.db.query<Omit<ShiftType, 'abbr'>>(
       `${SHIFT_TYPE_SELECT} WHERE group_id = $1 AND ($2 OR archived_at IS NULL)
-       ORDER BY kind DESC, archived_at IS NOT NULL, sort_order, name`, [groupId, admin]);
+       ORDER BY kind DESC, archived_at IS NOT NULL, sort_order, name`, [groupId, admin]));
   }
 
   @Post()
@@ -135,9 +149,9 @@ export class ShiftTypesController {
   }
 
   private async get(groupId: string, typeId: string): Promise<ShiftType> {
-    const [row] = await this.db.query<ShiftType>(`${SHIFT_TYPE_SELECT} WHERE id = $1 AND group_id = $2`, [typeId, groupId]);
-    if (!row) throw new NotFoundException('Turno o ausencia no encontrado');
-    return row;
+    const rows = await this.db.query<Omit<ShiftType, 'abbr'>>(`${SHIFT_TYPE_SELECT} WHERE id = $1 AND group_id = $2`, [typeId, groupId]);
+    if (rows.length === 0) throw new NotFoundException('Turno o ausencia no encontrado');
+    return (await withAbbreviations(this.db, groupId, rows))[0]!;
   }
 
   private requireMemberOrAdmin(group: GroupContext): void {

@@ -1,12 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { ShiftType } from './api';
-import { shortLabel, textColorOn } from './shift-types';
+import { abbrOf, textColorOn } from './shift-types';
 
 /** Casilla de color con la abreviatura de un turno o una ausencia («Ma», «AP»...). */
 export function ShiftChip({ type, size = 30 }: { type: ShiftType; size?: number }) {
   return (
     <View style={[chip.box, { width: size, height: size, backgroundColor: type.color }]}>
-      <Text style={[chip.text, { color: textColorOn(type.color), fontSize: size < 26 ? 11 : 13 }]}>{shortLabel(type.name)}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+        style={[chip.text, { color: textColorOn(type.color), fontSize: size < 26 ? 11 : 13 }]}>{abbrOf(type)}</Text>
     </View>
   );
 }

@@ -6,7 +6,7 @@ Documento de análisis y arquitectura: https://claude.ai/artifact/78epxY8tLrpUCA
 
 ## Estado
 
-Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): terminada (invitaciones a grupos, lista de miembros y recuperar la contraseña por correo). Fase 2 (cuadrantes y turnos): en curso; hecho: tipos de turno y ausencia de cada grupo y cuadrante individual y del grupo por semana, mes y año; organizarlo sin empleados (turno del grupo y empleados ficticios) ciclos que se repiten en bucle (adelantado de la fase 3) y festivos de España (F3, H1: nacionales y autonómicos del BOE de 2026 y 2027, y locales a mano). Falta: avisos de descanso (B2) y panel web.
+Fase 0 (fundaciones): terminada. Fase 1 (organizaciones y acceso): terminada (invitaciones a grupos, lista de miembros y recuperar la contraseña por correo). Fase 2 (cuadrantes y turnos): en curso; hecho: tipos de turno y ausencia de cada grupo y cuadrante individual y del grupo por semana, mes y año; organizarlo sin empleados (turno del grupo y empleados ficticios) ciclos que se repiten en bucle (adelantado de la fase 3) y festivos de España (F3, H1: nacionales y autonómicos del BOE de 2026 y 2027, y locales a mano) y avisos de descansos y horas (B2). Falta: panel web.
 
 | Pieza | Estado |
 | --- | --- |

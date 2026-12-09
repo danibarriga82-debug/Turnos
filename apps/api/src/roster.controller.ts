@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
 import { groupHolidays } from './holidays.controller.js';
-import { SHIFT_TYPE_SELECT, type ShiftType } from './shift-types.controller.js';
+import { addDays, mondayOf, restWarnings, type RestWarning, type TimedType } from './rest-check.js';
+import { SHIFT_TYPE_SELECT, withAbbreviations, type ShiftType } from './shift-types.controller.js';
 import { ZodPipe } from './validation.js';
 
 const Month = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'mes en formato AAAA-MM');
@@ -85,12 +86,14 @@ export class RosterController {
         ORDER BY p.created_at`, [groupId, from, to]) : [];
     // Los tipos en uso, y los retirados que aún aparecen en el periodo.
     const used = [...new Set(assignments.map((a) => a.shiftTypeId))];
-    const types = await this.db.query<ShiftType>(
+    const types: ShiftType[] = await withAbbreviations(this.db, groupId, await this.db.query<Omit<ShiftType, 'abbr'>>(
       `${SHIFT_TYPE_SELECT} WHERE group_id = $1 AND (archived_at IS NULL OR id = ANY ($2::uuid[]))
-       ORDER BY kind DESC, sort_order, name`, [groupId, used]);
+       ORDER BY kind DESC, sort_order, name`, [groupId, used]));
     // Festivos del periodo, si el grupo los marca (H1).
     const holidays = await groupHolidays(this.db, group, from, to);
-    return { from, to, members, placeholders, assignments, types, holidays };
+    // Avisos de descansos y horas (B2), solo para quien cambia el cuadrante.
+    const warnings = admin && group.roster.restCheck ? await this.warnings(groupId, group.roster, from, to) : [];
+    return { from, to, members, placeholders, assignments, types, holidays, warnings };
   }
 
   /** Turno del grupo un día (O2): en «mismo turno para todos» vale para cada miembro sin nada propio ese día. */
@@ -163,6 +166,27 @@ export class RosterController {
     @Body(new ZodPipe(DayInput)) body: DayInput,
   ) {
     return this.setDay(groupId, { userId }, day, body.shiftTypeIds);
+  }
+
+  /**
+   * Avisos de descansos y horas del periodo (B2). Se mira también el día de
+   * antes y las semanas enteras, para que los avisos de los bordes salgan bien.
+   * La fila del aviso va como en la app: «u:<id>», «p:<id>» o «plan».
+   */
+  private async warnings(groupId: string, settings: { minRestHours: number; maxWeekHours: number }, from: string, to: string): Promise<RestWarning[]> {
+    const start = addDays(mondayOf(from), -1);
+    const end = addDays(mondayOf(to), 7);
+    const rows = await this.db.query<{ userId: string | null; placeholderId: string | null; day: string; shiftTypeId: string }>(
+      `SELECT user_id AS "userId", placeholder_id AS "placeholderId", to_char(day, 'YYYY-MM-DD') AS day, shift_type_id AS "shiftTypeId"
+         FROM app.group_roster($1, $2::date, $3::date)`, [groupId, start, end]);
+    const types = await this.db.query<TimedType>(
+      `SELECT id, kind, to_char(starts_at, 'HH24:MI') AS "startsAt", to_char(ends_at, 'HH24:MI') AS "endsAt",
+              to_char(starts_at2, 'HH24:MI') AS "startsAt2", to_char(ends_at2, 'HH24:MI') AS "endsAt2"
+         FROM shift_types WHERE group_id = $1`, [groupId]);
+    const owned = rows.map((r) => ({ owner: r.userId ? `u:${r.userId}` : r.placeholderId ? `p:${r.placeholderId}` : 'plan', day: r.day, shiftTypeId: r.shiftTypeId }));
+    return restWarnings(owned, new Map(types.map((t) => [t.id, t])), settings.minRestHours, settings.maxWeekHours)
+      // Los de descanso, del periodo; los de la semana, de las semanas que se ven.
+      .filter((w) => w.kind === 'rest' ? w.day >= from && w.day <= to : w.day <= to && addDays(w.day, 6) >= from);
   }
 
   private async requireEditor(groupId: string) {

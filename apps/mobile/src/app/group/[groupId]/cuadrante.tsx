@@ -1,15 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { api, errorMessage, type GroupSettings, type Holiday, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
+import { api, errorMessage, type GroupSettings, type Holiday, type RestWarning, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
 import { authClient } from '../../../auth-client';
 import {
-  MONTHS, WEEKDAYS, dayTitle, daysBetween, fromSpanishDate, movePeriod, periodOf, toSpanishDate, todayKey,
+  MONTHS, WEEKDAYS, addDays, dayTitle, daysBetween, fromSpanishDate, movePeriod, periodOf, toSpanishDate, todayKey,
   type CalendarDay, type PeriodMode,
 } from '../../../calendar';
 import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
 import { Screen } from '../../../Screen';
-import { hoursLabel, shortLabel, textColorOn } from '../../../shift-types';
+import { abbrOf, hoursLabel, textColorOn } from '../../../shift-types';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 
@@ -119,6 +119,12 @@ export default function RosterScreen() {
   const holidayList = roster.holidays ?? [];
   for (const h of holidayList) holidays.set(h.day, [...(holidays.get(h.day) ?? []), h]);
   const usedTypes = roster.types.filter((t) => roster.assignments.some((a) => a.shiftTypeId === t.id));
+  // Avisos de descansos (B2): «fila|día» del turno que empieza sin el descanso mínimo.
+  const warningList = roster.warnings ?? [];
+  const restDays = new Set(warningList.filter((w) => w.kind === 'rest').map((w) => `${w.owner}|${w.day}`));
+  const restWarn = (key: string, day: string) => restDays.has(`${key}|${day}`);
+  const anyRestWarn = (day: string) => rows.some((r) => restWarn(r.id, day));
+  const rowName = (key: string) => (key === myKey ? 'Tú' : rows.find((r) => r.id === key)?.name ?? '—');
 
   return (
     <Holidays.Provider value={holidays}>
@@ -142,17 +148,18 @@ export default function RosterScreen() {
         <MyWeek days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)} />
       )}
       {current === 'mine' && myId && mode === 'month' && (
-        <MyCalendar days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)} />
+        <MyCalendar days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)}
+          warn={(day) => restWarn(myKey!, day)} />
       )}
       {current === 'mine' && myId && mode === 'year' && (
         <MyYear days={days} today={today} cell={(day) => cell(myKey!, day)} onPressMonth={openMonth} />
       )}
       {current === 'group' && mode === 'month' && (
-        <GroupCalendar days={days} today={today} members={rows} cell={cell} onPress={setDayList} />
+        <GroupCalendar days={days} today={today} members={rows} cell={cell} onPress={setDayList} warn={anyRestWarn} />
       )}
       {current === 'group' && mode === 'month' && rows.length > 0 && <Text style={styles.section}>Por persona</Text>}
       {current === 'group' && (
-        <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'}
+        <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'} warn={restWarn}
           onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} />
       )}
 
@@ -183,6 +190,8 @@ export default function RosterScreen() {
         </View>
       )}
 
+      {warningList.length > 0 && <RestWarnings warnings={warningList} rowName={rowName} settings={group.settings} />}
+
       {group.permissions.editRoster && (
         <Planning groupId={groupId} shared={shared} members={roster.members} placeholders={roster.placeholders.filter((p) => !p.archived)}
           onChanged={() => { void groupLoad.reload(); void rosterLoad.reload(); }} />
@@ -212,6 +221,7 @@ export default function RosterScreen() {
           types={roster.types.filter((t) => !t.archived)}
           current={cell(editing.key, editing.day)}
           allowMix={group.settings.shiftAndAbsenceSameDay}
+          settings={group.settings}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); void rosterLoad.reload(); }}
         />
@@ -290,7 +300,7 @@ function MyYear({ days, today, cell, onPressMonth }: {
 function Chip({ type, size = 30 }: { type: ShiftType; size?: number }) {
   return (
     <View style={[local.chip, { width: size, height: size, backgroundColor: type.color }]}>
-      <Text style={[local.chipText, { color: textColorOn(type.color) }]}>{shortLabel(type.name)}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[local.chipText, { color: textColorOn(type.color) }]}>{abbrOf(type)}</Text>
     </View>
   );
 }
@@ -303,9 +313,46 @@ function Cell({ types, size }: { types: ShiftType[]; size: number }) {
     <View style={[local.chip, { width: size, height: size, overflow: 'hidden', flexDirection: 'row' }]}>
       {types.map((t) => (
         <View key={t.id} style={{ flex: 1, backgroundColor: t.color, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={[local.chipTextSmall, { color: textColorOn(t.color) }]}>{shortLabel(t.name)[0]}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[local.chipTextSmall, { color: textColorOn(t.color) }]}>{abbrOf(t)}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** Marca naranja «!» en la esquina de un día con aviso de descanso (B2). */
+function WarnBadge({ small = false }: { small?: boolean }) {
+  return (
+    <View style={[local.warnBadge, small && local.warnBadgeSmall]} accessibilityLabel="Aviso de descanso">
+      <Text style={[local.warnBadgeText, small && { fontSize: 9 }]}>!</Text>
+    </View>
+  );
+}
+
+/** «3 de marzo» */
+function shortDate(day: string): string {
+  const [, m, d] = day.split('-').map(Number);
+  return `${d} de ${MONTHS[m! - 1]}`;
+}
+
+/** Lista de avisos de descansos y horas del periodo (B2); solo la ve el administrador. */
+function RestWarnings({ warnings, rowName, settings }: {
+  warnings: RestWarning[]; rowName: (key: string) => string; settings: GroupSettings;
+}) {
+  const MAX = 15;
+  return (
+    <View style={local.warnBox}>
+      <Text style={[styles.rowTitle, { fontWeight: '600' }]}>Avisos de descanso y horas</Text>
+      {warnings.slice(0, MAX).map((w) => (
+        <Text key={`${w.owner}${w.day}${w.kind}`} style={styles.hint}>
+          <Text style={{ fontWeight: '600', color: '#333' }}>{rowName(w.owner)}</Text>
+          {w.kind === 'rest'
+            ? `, ${shortDate(w.day)}: ${w.hours <= 0 ? 'el turno se solapa con el anterior' : `solo ${w.hours} h de descanso`} (mínimo ${settings.minRestHours} h)`
+            : `, semana del ${shortDate(w.day)}: ${w.hours} h (máximo ${settings.maxWeekHours} h)`}
+        </Text>
+      ))}
+      {warnings.length > MAX && <Text style={styles.hint}>Y {warnings.length - MAX} más.</Text>}
+      <Text style={styles.hint}>Es solo un aviso: el cuadrante se guarda igual.</Text>
     </View>
   );
 }
@@ -327,8 +374,8 @@ function HolidayName({ day }: { day: string }) {
  * su abreviatura. Si ese día hay dos cosas (por ejemplo, turno y ausencia),
  * mitad y mitad, cada una con su color y su abreviatura.
  */
-function DayBox({ day, today, types, onPress }: {
-  day: CalendarDay; today: string; types: ShiftType[]; onPress: () => void;
+function DayBox({ day, today, types, warn = false, onPress }: {
+  day: CalendarDay; today: string; types: ShiftType[]; warn?: boolean; onPress: () => void;
 }) {
   const shown = types.slice(0, 2);
   const single = shown.length === 1 ? shown[0]! : null;
@@ -342,14 +389,15 @@ function DayBox({ day, today, types, onPress }: {
             {shown.map((t) => (
               <View key={t.id} style={[local.half, { backgroundColor: t.color }]}>
                 <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}
-                  style={[local.halfLabel, { color: textColorOn(t.color) }]}>{shortLabel(t.name)}</Text>
+                  style={[local.halfLabel, { color: textColorOn(t.color) }]}>{abbrOf(t)}</Text>
               </View>
             ))}
           </View>
         )}
         {single && <View style={[StyleSheet.absoluteFill, { backgroundColor: single.color }]} />}
         <Text style={[local.boxNumber, { color: ink }, shown.length === 2 && local.boxNumberOnHalves, holiday && local.boxNumberHoliday]}>{day.number}</Text>
-        {single && <Text numberOfLines={1} style={[local.boxLabel, { color: ink }]}>{shortLabel(single.name)}</Text>}
+        {single && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[local.boxLabel, { color: ink }]}>{abbrOf(single)}</Text>}
+        {warn && <WarnBadge />}
       </Pressable>
   );
 }
@@ -396,30 +444,35 @@ function MonthGrid({ days, renderDay }: { days: CalendarDay[]; renderDay: (day: 
 }
 
 /** Casilla de la tabla de la semana que ocupa todo su hueco, del color de lo que toca. */
-function FillCell({ types, weekend }: { types: ShiftType[]; weekend: boolean }) {
+function FillCell({ types, weekend, warn = false }: { types: ShiftType[]; weekend: boolean; warn?: boolean }) {
   const single = types.length === 1 ? types[0]! : null;
   return (
     <View style={[local.fill, types.length === 0 && (weekend ? local.weekend : local.emptyDay)]}>
       {types.length > 1 && (
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
-          {types.map((t) => <View key={t.id} style={{ flex: 1, backgroundColor: t.color }} />)}
+          {types.map((t) => (
+            <View key={t.id} style={{ flex: 1, backgroundColor: t.color, alignItems: 'center', justifyContent: 'center' }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}
+                style={[local.chipTextSmall, { color: textColorOn(t.color) }]}>{abbrOf(t)}</Text>
+            </View>
+          ))}
         </View>
       )}
       {single && <View style={[StyleSheet.absoluteFill, { backgroundColor: single.color }]} />}
-      {types.length > 0 && (
-        <Text style={[local.chipText, { color: single ? textColorOn(single.color) : '#111' }]}>
-          {single ? shortLabel(single.name) : types.map((t) => shortLabel(t.name)[0]).join('')}
-        </Text>
+      {single && (
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+          style={[local.chipText, { color: textColorOn(single.color) }]}>{abbrOf(single)}</Text>
       )}
+      {warn && <WarnBadge small />}
     </View>
   );
 }
 
-function MyCalendar({ days, today, cell, onPress }: {
-  days: CalendarDay[]; today: string; cell: (day: string) => ShiftType[]; onPress: (day: string) => void;
+function MyCalendar({ days, today, cell, onPress, warn }: {
+  days: CalendarDay[]; today: string; cell: (day: string) => ShiftType[]; onPress: (day: string) => void; warn: (day: string) => boolean;
 }) {
   return (
-    <MonthGrid days={days} renderDay={(d) => <DayBox day={d} today={today} types={cell(d.key)} onPress={() => onPress(d.key)} />} />
+    <MonthGrid days={days} renderDay={(d) => <DayBox day={d} today={today} types={cell(d.key)} warn={warn(d.key)} onPress={() => onPress(d.key)} />} />
   );
 }
 
@@ -435,11 +488,13 @@ const NAME_WIDTH = 92;
  * Tabla del grupo: una fila por persona y una columna por día. En el año
  * (compact) las casillas son finas, sin letras, y se toca el mes para abrirlo.
  */
-function GroupTable({ days, today, members, myId, cell, compact, fit = false, onPress, onPressMonth }: {
+function GroupTable({ days, today, members, myId, cell, compact, fit = false, warn, onPress, onPressMonth }: {
   days: CalendarDay[]; today: string; members: { id: string; name: string }[]; myId?: string;
   cell: (userId: string, day: string) => ShiftType[]; compact: boolean;
   /** Semana (V2): las 7 columnas ocupan el ancho de la pantalla, sin desplazarse. */
   fit?: boolean;
+  /** Si una casilla tiene aviso de descanso (B2). */
+  warn: (key: string, day: string) => boolean;
   onPress: (userId: string, name: string, day: string) => void; onPressMonth: (month: string) => void;
 }) {
   const width = compact ? COMPACT : CELL;
@@ -464,7 +519,7 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, on
             {days.map((d) => (
               <Pressable key={d.key} style={[local.fitColumn, local.fitCell, { height: FIT_ROW }]}
                 onPress={() => onPress(m.id, m.name, d.key)}>
-                <FillCell types={cell(m.id, d.key)} weekend={d.weekday >= 5} />
+                <FillCell types={cell(m.id, d.key)} weekend={d.weekday >= 5} warn={warn(m.id, d.key)} />
               </Pressable>
             ))}
           </View>
@@ -516,6 +571,7 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, on
                 <Pressable key={d.key} style={[local.tableCell, { width }, d.weekday >= 5 && local.weekend]}
                   onPress={() => onPress(m.id, m.name, d.key)}>
                   <Cell types={cell(m.id, d.key)} size={CELL - 4} />
+                  {warn(m.id, d.key) && <WarnBadge small />}
                 </Pressable>
               ))}
             </View>
@@ -527,13 +583,13 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, on
 }
 
 /** Calendario del grupo, del 1 al último día del mes: cada día, del color de lo que toca (groupDayTypes). */
-function GroupCalendar({ days, today, members, cell, onPress }: {
+function GroupCalendar({ days, today, members, cell, onPress, warn }: {
   days: CalendarDay[]; today: string; members: { id: string; name: string }[];
-  cell: (userId: string, day: string) => ShiftType[]; onPress: (day: string) => void;
+  cell: (userId: string, day: string) => ShiftType[]; onPress: (day: string) => void; warn: (day: string) => boolean;
 }) {
   return (
     <MonthGrid days={days}
-      renderDay={(d) => <DayBox day={d} today={today} types={groupDayTypes(members, cell, d.key)} onPress={() => onPress(d.key)} />} />
+      renderDay={(d) => <DayBox day={d} today={today} types={groupDayTypes(members, cell, d.key)} warn={warn(d.key)} onPress={() => onPress(d.key)} />} />
   );
 }
 
@@ -711,9 +767,29 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
   );
 }
 
+/**
+ * Tras cambiar un día, los avisos de descansos y horas (B2) que le afectan:
+ * el descanso de ese día y del siguiente, y las horas de su semana. null si no hay.
+ */
+async function restWarningFor(groupId: string, editing: Editing, settings: GroupSettings): Promise<string | null> {
+  try {
+    const next = addDays(editing.day, 1);
+    const res = await api.roster(groupId, editing.day, next);
+    const mine = (res.warnings ?? []).filter((w) => w.owner === editing.key
+      && (w.kind === 'week' ? w.day <= editing.day && addDays(w.day, 6) >= editing.day : true));
+    if (mine.length === 0) return null;
+    return mine.map((w) => w.kind === 'rest'
+      ? `${dayTitle(w.day)}: ${w.hours <= 0 ? 'el turno se solapa con el anterior' : `solo ${w.hours} h de descanso entre turnos`} (mínimo ${settings.minRestHours} h).`
+      : `Esa semana suma ${w.hours} h (máximo ${settings.maxWeekHours} h).`).join('\n');
+  } catch {
+    // El aviso es una ayuda: si no se puede comprobar, no molesta.
+    return null;
+  }
+}
+
 /** Elegir qué tiene una persona un día: un turno, una ausencia, los dos si el grupo lo permite (C4), o nada (Libre). */
-function DayEditor({ groupId, editing, types, current, allowMix, onClose, onSaved }: {
-  groupId: string; editing: Editing; types: ShiftType[]; current: ShiftType[]; allowMix: boolean;
+function DayEditor({ groupId, editing, types, current, allowMix, settings, onClose, onSaved }: {
+  groupId: string; editing: Editing; types: ShiftType[]; current: ShiftType[]; allowMix: boolean; settings: GroupSettings;
   onClose: () => void; onSaved: () => void;
 }) {
   const [selected, setSelected] = useState<ShiftType[]>(current);
@@ -735,7 +811,10 @@ function DayEditor({ groupId, editing, types, current, allowMix, onClose, onSave
       if (kind === 'u') await api.setRosterDay(groupId, id!, editing.day, ids);
       else if (kind === 'p') await api.setPlaceholderDay(groupId, id!, editing.day, ids);
       else await api.setPlanDay(groupId, editing.day, ids);
+      const warning = settings.restCheck ? await restWarningFor(groupId, editing, settings) : null;
       onSaved();
+      // B2: avisa, pero lo guardado se queda. iOS no abre la alerta mientras la hoja se cierra.
+      if (warning) setTimeout(() => Alert.alert('Aviso de descanso', `${warning}\n\nSe ha guardado igualmente.`), 450);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -787,6 +866,16 @@ function DayEditor({ groupId, editing, types, current, allowMix, onClose, onSave
 function RosterSettings({ groupId, settings, onChanged }: { groupId: string; settings: GroupSettings; onChanged: () => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  // Límites de B2 mientras se escriben («12», «7,5»).
+  const [minRest, setMinRest] = useState(String(settings.minRestHours).replace('.', ','));
+  const [maxWeek, setMaxWeek] = useState(String(settings.maxWeekHours).replace('.', ','));
+  const saveLimits = () => {
+    const parse = (text: string) => Number(text.replace(',', '.').trim());
+    const [rest, week] = [parse(minRest), parse(maxWeek)];
+    if (!Number.isFinite(rest) || rest < 0 || rest > 48 || (rest * 2) % 1) return setError('El descanso va de 0 a 48 horas (puede ser media hora, como 7,5)');
+    if (!Number.isFinite(week) || week < 1 || week > 168 || (week * 2) % 1) return setError('Las horas por semana van de 1 a 168 (puede ser media hora)');
+    void change({ minRestHours: rest, maxWeekHours: week });
+  };
   const change = async (patch: Partial<GroupSettings>) => {
     try {
       await api.updateGroupSettings(groupId, patch);
@@ -814,6 +903,31 @@ function RosterSettings({ groupId, settings, onChanged }: { groupId: string; set
         settings.absenceReasonVisible, 'absenceReasonVisible')}
       {row('Turno y ausencia el mismo día', 'Permite, por ejemplo, asuntos propios por la mañana y trabajar de tarde.',
         settings.shiftAndAbsenceSameDay, 'shiftAndAbsenceSameDay')}
+      <View style={styles.row}>
+        <View style={styles.actions}>
+          <Text style={[styles.rowTitle, styles.flex]}>Avisar de descansos y horas</Text>
+          <Switch value={settings.restCheck} onValueChange={(v) => { void change({ restCheck: v }); }} />
+        </View>
+        <Text style={styles.hint}>
+          Solo para turnos con horas. Si el cuadrante no deja el descanso mínimo entre dos turnos o pasa de las horas de una semana (de lunes a domingo), te avisa, pero se guarda igual.
+        </Text>
+        {settings.restCheck && (
+          <>
+            <View style={styles.actions}>
+              <Text style={[styles.hint, styles.flex]}>Descanso mínimo entre turnos (horas)</Text>
+              <TextInput style={[styles.input, local.hoursInput]} value={minRest} onChangeText={setMinRest} keyboardType="decimal-pad" maxLength={4} />
+            </View>
+            <View style={styles.actions}>
+              <Text style={[styles.hint, styles.flex]}>Máximo de horas por semana</Text>
+              <TextInput style={[styles.input, local.hoursInput]} value={maxWeek} onChangeText={setMaxWeek} keyboardType="decimal-pad" maxLength={5} />
+            </View>
+            <Text style={styles.hint}>Propuesto: 12 h de descanso y 40 h por semana (Estatuto de los Trabajadores, art. 34).</Text>
+            <Pressable style={[styles.buttonSecondary, { marginTop: 8 }]} onPress={saveLimits}>
+              <Text style={styles.buttonSecondaryText}>Guardar los límites</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
       <Pressable style={[styles.row, styles.actions]} onPress={() => router.push({ pathname: '/group/[groupId]/festivos', params: { groupId } })}>
         <View style={styles.flex}>
           <Text style={styles.rowTitle}>Festivos</Text>
@@ -844,6 +958,12 @@ const local = StyleSheet.create({
   emptyDay: { backgroundColor: '#f6f7f9' },
   todayBox: { borderWidth: 3, borderColor: '#111' },
   boxNumber: { position: 'absolute', top: 3, left: 5, fontSize: 12, fontWeight: '600' },
+  warnBadge: { position: 'absolute', top: 3, right: 3, width: 16, height: 16, borderRadius: 8, backgroundColor: '#f57c00',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fff' },
+  warnBadgeSmall: { top: 1, right: 1, width: 12, height: 12, borderRadius: 6 },
+  warnBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  hoursInput: { width: 70, textAlign: 'center', paddingVertical: 8 },
+  warnBox: { backgroundColor: '#fff4e5', borderRadius: 8, padding: 10, gap: 4, marginTop: 8 },
   // Festivo (H1): el número en blanco sobre rojo, para que se lea sobre cualquier color.
   boxNumberHoliday: { color: '#fff', backgroundColor: HOLIDAY_RED, borderRadius: 4, paddingHorizontal: 3, overflow: 'hidden' },
   holidayText: { color: HOLIDAY_RED, fontWeight: '700' },

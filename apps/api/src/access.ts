@@ -14,6 +14,8 @@ export interface GroupContext {
     absenceReasonVisible: boolean; shiftAndAbsenceSameDay: boolean; rosterMode: 'individual' | 'shared';
     /** Festivos (H1): marcarlos y de qué comunidad. */
     holidaysVisible: boolean; holidayRegion: Region | null;
+    /** Descansos y horas (B2): avisar, descanso mínimo entre turnos y máximo por semana, en horas. */
+    restCheck: boolean; minRestHours: number; maxWeekHours: number;
   };
 }
 
@@ -42,10 +44,12 @@ export class AccessService {
       group_role: GroupRole | null; access_mode: AccessMode | null; active: boolean | null; can_invite: boolean | null;
       members_visible: boolean; collective_visible: boolean; reason_visible: boolean; mix_allowed: boolean; roster_mode: 'individual' | 'shared';
       holidays_visible: boolean; holiday_region: Region | null;
+      rest_check_enabled: boolean; min_rest_hours: string; max_week_hours: string;
     }>(
       `SELECT g.id, g.name, g.organization_id, g.members_visible_to_workers AS members_visible,
               g.collective_roster_visible AS collective_visible, g.absence_reason_visible AS reason_visible,
-              g.shift_and_absence_same_day AS mix_allowed, g.roster_mode, g.holidays_visible, g.holiday_region, om.role AS org_role,
+              g.shift_and_absence_same_day AS mix_allowed, g.roster_mode, g.holidays_visible, g.holiday_region,
+              g.rest_check_enabled, g.min_rest_hours, g.max_week_hours, om.role AS org_role,
               gm.role AS group_role, gm.access_mode, gm.left_at IS NULL AS active, gm.can_invite
          FROM groups g
          LEFT JOIN organization_memberships om ON om.organization_id = g.organization_id AND om.user_id = app.current_user_id()
@@ -60,7 +64,8 @@ export class AccessService {
       actor: { organizationRole: row.org_role, membership },
       settings: { collectiveCalendarVisibleToWorkers: row.collective_visible, membersVisibleToWorkers: row.members_visible },
       roster: { absenceReasonVisible: row.reason_visible, shiftAndAbsenceSameDay: row.mix_allowed, rosterMode: row.roster_mode,
-        holidaysVisible: row.holidays_visible, holidayRegion: row.holiday_region },
+        holidaysVisible: row.holidays_visible, holidayRegion: row.holiday_region,
+        restCheck: row.rest_check_enabled, minRestHours: Number(row.min_rest_hours), maxWeekHours: Number(row.max_week_hours) },
     };
   }
 

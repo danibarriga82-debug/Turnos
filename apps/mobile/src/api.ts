@@ -29,6 +29,10 @@ export interface GroupSettings {
   holidaysVisible: boolean;           // H1
   /** Comunidad autónoma de los festivos; null = solo los de toda España. */
   holidayRegion: string | null;
+  /** Descansos y horas (B2): avisar, descanso mínimo entre turnos y máximo por semana, en horas. */
+  restCheck: boolean;
+  minRestHours: number;
+  maxWeekHours: number;
 }
 export interface Invitation { token: string; createdAt: string }
 export interface InvitationPreview {
@@ -53,6 +57,8 @@ export interface ShiftType {
   /** Ausencia de la lista fija: se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
+  /** Abreviatura para las casillas, distinta de las demás del grupo (A1): «Ma», o «Mañ» y «Mar» si chocan. */
+  abbr: string;
 }
 export type ShiftTypeInput = {
   kind: 'shift' | 'absence'; name: string; color: string;
@@ -77,6 +83,13 @@ export interface Placeholder { id: string; name: string; archived: boolean }
 export interface Pattern { id: string; name: string; steps: string[] }
 /** A quién se aplica un ciclo (P3). */
 export type PatternTarget = { kind: 'group' } | { kind: 'user'; id: string } | { kind: 'placeholder'; id: string };
+/**
+ * Aviso de descansos y horas (B2) de una fila («u:<id>», «p:<id>» o «plan»):
+ * 'rest' en el día que empieza sin el descanso mínimo (hours = descanso que
+ * queda), o 'week' en el lunes de una semana que pasa del máximo (hours = horas de la semana).
+ */
+export interface RestWarning { owner: string; day: string; kind: 'rest' | 'week'; hours: number }
+
 /** Un festivo: de toda España, de la comunidad o local del grupo. */
 export interface Holiday { day: string; name: string; scope: 'national' | 'regional' | 'local' }
 export interface HolidayYear {
@@ -98,6 +111,8 @@ export interface RosterPeriod {
   types: ShiftType[];
   /** Festivos del periodo, si el grupo los marca (H1). */
   holidays: Holiday[];
+  /** Avisos de descansos y horas (B2); solo llegan al administrador. Puede faltar con una API anterior. */
+  warnings?: RestWarning[];
 }
 
 export class ApiError extends Error {

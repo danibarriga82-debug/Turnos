@@ -253,7 +253,7 @@ describe('Lista de miembros (I9)', () => {
   test('por defecto un trabajador ve quién está en el grupo, sin correos ni permisos', async () => {
     const group = await call('GET', `/groups/${groupId}`, { cookie: carmen });
     assert.deepEqual(group.body.settings, { membersVisibleToWorkers: true, collectiveRosterVisible: true, absenceReasonVisible: false, shiftAndAbsenceSameDay: false, rosterMode: 'individual',
-      holidaysVisible: false, holidayRegion: null });
+      holidaysVisible: false, holidayRegion: null, restCheck: false, minRestHours: 12, maxWeekHours: 40 });
     assert.equal(group.body.permissions.viewMembers, true);
     const list = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
     assert.equal(list.status, 200);
@@ -743,5 +743,58 @@ describe('Festivos (F3, H1)', () => {
   test('al apagarlo dejan de verse', async () => {
     await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { holidaysVisible: false } });
     assert.deepEqual(await holidays(carmen, '2027-10-01', '2027-10-31'), []);
+  });
+});
+
+describe('Descansos y horas (B2) y abreviaturas (A1)', () => {
+  // Grupo 1 de A: Ana lo administra; Carmen es trabajadora.
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  const ids: Record<string, string> = {};
+  const period = (cookie: string) => call('GET', `/groups/${groupId}/roster?from=2028-01-03&to=2028-01-09`, { cookie });
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body[0].id;
+    carmenId = ((await call('GET', `/groups/${groupId}/members`, { cookie: ana })).body as { id: string; email: string }[])
+      .find((m) => m.email === 'carmen@example.com')!.id;
+    for (const [name, startsAt, endsAt] of [['Temprano', '06:00', '14:00'], ['Nocturno', '22:00', '06:00']] as const) {
+      const res = await call('POST', `/groups/${groupId}/shift-types`, { cookie: ana, body: { kind: 'shift', name, color: '#3949AB', startsAt, endsAt } });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      ids[name] = res.body.id;
+    }
+    await call('PUT', `/groups/${groupId}/roster/${carmenId}/2028-01-03`, { cookie: ana, body: { shiftTypeIds: [ids['Nocturno']] } });
+    await call('PUT', `/groups/${groupId}/roster/${carmenId}/2028-01-04`, { cookie: ana, body: { shiftTypeIds: [ids['Temprano']] } });
+  });
+
+  test('si dos abreviaturas coinciden, pasan a tres letras (A1)', async () => {
+    const types = (await call('GET', `/groups/${groupId}/shift-types`, { cookie: carmen })).body as { name: string; abbr: string }[];
+    const abbr = (name: string) => types.find((t) => t.name === name)?.abbr;
+    assert.equal(abbr('Temprano'), 'Te');
+    // «Nocturno» choca con «Noche» («No»): las dos pasan a tres letras.
+    assert.equal(abbr('Noche'), 'Noc');
+    assert.equal(abbr('Nocturno'), 'Not');
+    const roster = await period(carmen);
+    assert.equal(roster.body.types.find((t: { name: string }) => t.name === 'Nocturno').abbr, 'Not');
+  });
+
+  test('apagado al principio: no hay avisos', async () => {
+    assert.deepEqual((await period(ana)).body.warnings, []);
+  });
+
+  test('al activarlo, el administrador ve el aviso de descanso; el trabajador no', async () => {
+    const res = await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { restCheck: true } });
+    assert.deepEqual([res.body.restCheck, res.body.minRestHours, res.body.maxWeekHours], [true, 12, 40]);
+    assert.deepEqual((await period(ana)).body.warnings, [{ owner: `u:${carmenId}`, day: '2028-01-04', kind: 'rest', hours: 0 }]);
+    assert.deepEqual((await period(carmen)).body.warnings, []);
+  });
+
+  test('cada grupo cambia los límites, y se validan', async () => {
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { minRestHours: 0, maxWeekHours: 15 } });
+    assert.deepEqual((await period(ana)).body.warnings, [{ owner: `u:${carmenId}`, day: '2028-01-03', kind: 'week', hours: 16 }]);
+    assert.equal((await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { maxWeekHours: 0 } })).status, 400);
+    assert.equal((await call('PATCH', `/groups/${groupId}/settings`, { cookie: carmen, body: { restCheck: false } })).status, 403);
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { restCheck: false, minRestHours: 12, maxWeekHours: 40 } });
   });
 });
