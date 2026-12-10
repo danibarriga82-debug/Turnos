@@ -27,6 +27,7 @@ export default function ShiftTypeScreen() {
   const [startsAt2, setStartsAt2] = useState('');
   const [endsAt2, setEndsAt2] = useState('');
   const [isHealth, setIsHealth] = useState(false);
+  const [isNight, setIsNight] = useState(false);
   const [requestable, setRequestable] = useState(false);
   const [annualDays, setAnnualDays] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export default function ShiftTypeScreen() {
         setStartsAt2(type.startsAt2 ?? '');
         setEndsAt2(type.endsAt2 ?? '');
         setIsHealth(type.isHealth);
+        setIsNight(type.isNight);
         setRequestable(type.requestable);
         setAnnualDays(type.annualDays === null ? '' : String(type.annualDays));
       })
@@ -75,7 +77,7 @@ export default function ShiftTypeScreen() {
     setBusy(true);
     setError(null);
     try {
-      const input = { name: name.trim(), color, startsAt: start, endsAt: end, startsAt2: start2, endsAt2: end2, isHealth: kind === 'absence' && isHealth, requestable: kind === 'absence' && requestable,
+      const input = { name: name.trim(), color, startsAt: start, endsAt: end, startsAt2: start2, endsAt2: end2, isHealth: kind === 'absence' && isHealth, requestable: kind === 'absence' && requestable, isNight: kind === 'shift' && isNight,
         ...(kind === 'absence' ? { annualDays: days } : {}) };
       if (isNew) await api.createShiftType(groupId, { kind, ...input });
       else await api.updateShiftType(groupId, typeId, input);
@@ -170,6 +172,18 @@ export default function ShiftTypeScreen() {
             </>
           )}
           {!withHours && <Text style={styles.hint}>Sin horario, el turno solo tiene nombre y no cuenta horas.</Text>}
+        </>
+      )}
+
+      {kind === 'shift' && (
+        <>
+          <View style={[styles.actions, { marginTop: 16 }]}>
+            <Text style={[styles.rowTitle, styles.flex]}>Es de noche</Text>
+            <Switch value={isNight} onValueChange={setIsNight} />
+          </View>
+          <Text style={styles.hint}>
+            Las normas de reparto de días libres distinguen las noches: tienen preferencia quienes han librado menos noches.
+          </Text>
         </>
       )}
 

@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccessService } from './access.js';
+import { AccessService, type GroupContext } from './access.js';
+import { allocate, type Ranked } from './allocation.js';
 import { balancesOf, type BalanceItem } from './balances.controller.js';
 import { DbService } from './db/db.service.js';
 import { ZodPipe } from './validation.js';
@@ -46,7 +47,13 @@ export interface ShiftRequest {
 }
 
 /** Ocupación de un día (R6): personas que ya libran y las que lo han pedido. */
-export interface DayLoad { day: string; approved: number; pending: number }
+export interface DayLoad {
+  day: string; approved: number; pending: number;
+  /** Límite del grupo, en los días que lo superan. */
+  limit?: number;
+  /** Si el grupo usa las normas de reparto (R8): quienes lo piden, ordenados, y a quién le tocaría. */
+  ranking?: Ranked[];
+}
 
 /** Una línea de «quién ha pedido» (R7). El motivo de salud no llega a los compañeros. */
 export interface BoardEntry {
@@ -86,7 +93,7 @@ export class RequestsController {
     await this.withBalances(groupId, [...pending, ...mine.filter((r) => r.status === 'pending')]);
     const [settings] = await this.db.query<{ dailyLimit: number | null; visibleToMembers: boolean }>(
       `SELECT daily_off_limit AS "dailyLimit", requests_visible_to_members AS "visibleToMembers" FROM groups WHERE id = $1`, [groupId]);
-    if (canApprove && settings!.dailyLimit !== null) await this.withFullDays(groupId, settings!.dailyLimit, pending);
+    if (canApprove && settings!.dailyLimit !== null) await this.withFullDays(group, settings!.dailyLimit, pending);
     const board = await this.db.query<BoardEntry>(
       `SELECT id, user_id AS "userId", user_name AS "userName", shift_type_id AS "shiftTypeId",
               to_char(start_day, 'YYYY-MM-DD') AS "from", to_char(end_day, 'YYYY-MM-DD') AS "to", status
@@ -192,14 +199,22 @@ export class RequestsController {
   }
 
   /** Marca en cada solicitud pendiente los días en que, con todo lo pedido, se pasa del límite (R6). */
-  private async withFullDays(groupId: string, limit: number, requests: ShiftRequest[]): Promise<void> {
+  private async withFullDays(group: GroupContext, limit: number, requests: ShiftRequest[]): Promise<void> {
     if (requests.length === 0) return;
+    const groupId = group.id;
     const from = requests.reduce((m, r) => (r.from < m ? r.from : m), requests[0]!.from);
     const to = requests.reduce((m, r) => (r.to > m ? r.to : m), requests[0]!.to);
     const load = await this.db.query<DayLoad>(
       `SELECT to_char(day, 'YYYY-MM-DD') AS day, approved, pending FROM app.day_off_load($1, $2::date, $3::date)`, [groupId, from, to]);
+    const full = load.filter((d) => d.pending > 0 && d.approved + d.pending > limit);
+    const ranking = await allocate(this.db, group, limit, full);
+    for (const d of full) {
+      d.limit = limit;
+      const r = ranking.get(d.day);
+      if (r) d.ranking = r;
+    }
     for (const r of requests) {
-      r.fullDays = load.filter((d) => d.day >= r.from && d.day <= r.to && d.approved + d.pending > limit);
+      r.fullDays = full.filter((d) => d.day >= r.from && d.day <= r.to);
     }
   }
 

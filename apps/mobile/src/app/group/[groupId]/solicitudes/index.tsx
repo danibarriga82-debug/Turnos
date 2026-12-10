@@ -2,7 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { showAlert } from '../../../../alert';
-import { api, errorMessage, type Member, type ShiftRequest } from '../../../../api';
+import { api, errorMessage, type DayKind, type Member, type ShiftRequest } from '../../../../api';
 import { toSpanishDate } from '../../../../calendar';
 import { RequestSummary, STATUS, requestDays } from '../../../../requests';
 import { Screen } from '../../../../Screen';
@@ -28,6 +28,7 @@ export default function RequestsScreen() {
   if (!data && !error) return <View style={styles.center}><ActivityIndicator /></View>;
 
   const typeOf = (r: ShiftRequest) => data?.types.find((t) => t.id === r.shiftTypeId);
+  const nameOfType = (id: string) => data?.types.find((t) => t.id === id)?.name ?? '';
   const nameOf = (r: ShiftRequest) => typeOf(r)?.name ?? 'esto';
 
   async function run(key: string, action: () => Promise<unknown>) {
@@ -95,11 +96,21 @@ export default function RequestsScreen() {
                 <RequestSummary key={r.id} request={r} type={typeOf(r)} showName>
                   {r.fullDays && r.fullDays.length > 0 && (
                     <Text style={local.full}>
-                      ⚠ Supera el límite de {settings?.dailyLimit} {settings?.dailyLimit === 1 ? 'persona libre' : 'personas libres'} al día:{' '}
+                      ⚠ Supera el límite de {r.fullDays[0]!.limit} {r.fullDays[0]!.limit === 1 ? 'persona libre' : 'personas libres'} al día:{' '}
                       {r.fullDays.map((d) => `${toSpanishDate(d.day).slice(0, 5)} (${d.approved} ya libran, ${d.pending} lo piden)`).join(', ')}.
                       Puedes aprobarla igualmente.
                     </Text>
                   )}
+                  {r.fullDays?.filter((d) => d.ranking).map((d) => (
+                    <View key={d.day} style={local.ranking}>
+                      <Text style={local.rankingTitle}>Según las normas, el {toSpanishDate(d.day)}:</Text>
+                      {d.ranking!.map((c, i) => (
+                        <Text key={c.requestId} style={[local.rankingRow, c.requestId === r.id && local.rankingMe]}>
+                          {i + 1}. {c.userName}{c.wins ? ' ✓ le toca' : ''} · {nameOfType(c.shiftTypeId)} · {KIND[c.kind](c.daysOff)}
+                        </Text>
+                      ))}
+                    </View>
+                  ))}
                   <TextInput style={styles.input} placeholder="Comentario para la persona (opcional)" maxLength={200}
                     value={notes[r.id] ?? ''} onChangeText={(text) => setNotes({ ...notes, [r.id]: text })} />
                   {busy === r.id ? <ActivityIndicator /> : (
@@ -155,6 +166,11 @@ export default function RequestsScreen() {
 
           {settings && (
             <>
+              <Pressable style={[styles.buttonSecondary, { marginTop: 16 }]}
+                onPress={() => router.push({ pathname: '/group/[groupId]/solicitudes/normas', params: { groupId } })}>
+                <Text style={styles.buttonSecondaryText}>Normas de reparto</Text>
+              </Pressable>
+              <Text style={styles.hint}>Para decidir a quién le toca librar cuando un día hay más solicitudes que plazas.</Text>
               <Text style={styles.section}>Límite de personas libres al día</Text>
               <View style={styles.actions}>
                 <TextInput style={[styles.input, local.limit]} value={limitText} onChangeText={setLimit}
@@ -238,4 +254,16 @@ const local = StyleSheet.create({
   boardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eef1f5' },
   badge: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   limit: { width: 110, textAlign: 'center' },
+  ranking: { backgroundColor: '#f4f7fb', borderRadius: 8, padding: 8, gap: 2 },
+  rankingTitle: { fontSize: 13, fontWeight: '600', color: '#333' },
+  rankingRow: { fontSize: 13, color: '#444' },
+  rankingMe: { fontWeight: '700', color: '#111' },
 });
+
+/** Cómo se explica cuántos días de ese tipo ha librado cada persona (R9). */
+const KIND: Record<DayKind, (n: number) => string> = {
+  weekend: (n) => `${n} ${n === 1 ? 'fin de semana librado' : 'fines de semana librados'}`,
+  night: (n) => `${n} ${n === 1 ? 'noche librada' : 'noches libradas'}`,
+  weekend_night: (n) => `${n} ${n === 1 ? 'noche de fin de semana librada' : 'noches de fin de semana libradas'}`,
+  other: (n) => `${n} ${n === 1 ? 'día laborable librado' : 'días laborables librados'}`,
+};

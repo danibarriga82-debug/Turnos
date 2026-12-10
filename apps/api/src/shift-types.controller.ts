@@ -29,6 +29,7 @@ const CreateInput = z.object({
   isHealth: z.boolean().optional(),
   requestable: z.boolean().optional(),
   annualDays: z.number().int().min(0).max(366).nullable().optional(),
+  isNight: z.boolean().optional(),
 })
   .refine(bothOrNone, HOURS_MESSAGE)
   .refine(secondOk, SECOND_MESSAGE)
@@ -47,6 +48,7 @@ const UpdateInput = z.object({
   isHealth: z.boolean().optional(),
   requestable: z.boolean().optional(),
   annualDays: z.number().int().min(0).max(366).nullable().optional(),
+  isNight: z.boolean().optional(),
   archived: z.boolean().optional(),
 })
   .refine((v) => (v.startsAt === undefined) === (v.endsAt === undefined) && bothOrNone(v), HOURS_MESSAGE)
@@ -69,6 +71,10 @@ export interface ShiftType {
   requestable: boolean;
   /** Días al año de esta ausencia en el grupo (R3); null, sin saldo. */
   annualDays: number | null;
+  /** Turno de noche, para las normas de reparto (R9). */
+  isNight: boolean;
+  /** Orden de este permiso en las normas de reparto (R9); null, al final. */
+  allocationOrder: number | null;
   /** Ausencia de la lista fija (T2): se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
@@ -79,7 +85,8 @@ export interface ShiftType {
 export const SHIFT_TYPE_SELECT = `SELECT id, kind, name, color,
   to_char(starts_at, 'HH24:MI') AS "startsAt", to_char(ends_at, 'HH24:MI') AS "endsAt",
   to_char(starts_at2, 'HH24:MI') AS "startsAt2", to_char(ends_at2, 'HH24:MI') AS "endsAt2",
-  is_health AS "isHealth", requestable, annual_days AS "annualDays", system_key IS NOT NULL AS fixed, archived_at IS NOT NULL AS archived
+  is_health AS "isHealth", requestable, annual_days AS "annualDays",
+  is_night AS "isNight", allocation_order AS "allocationOrder", system_key IS NOT NULL AS fixed, archived_at IS NOT NULL AS archived
   FROM shift_types`;
 
 /**
@@ -114,12 +121,13 @@ export class ShiftTypesController {
     const group = await this.access.group(groupId);
     this.access.require(group, 'group.configure', 'Solo un administrador configura los turnos del grupo');
     const [row] = await this.db.query<{ id: string }>(
-      `INSERT INTO shift_types (organization_id, group_id, kind, name, color, starts_at, ends_at, starts_at2, ends_at2, is_health, requestable, annual_days, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $9, $10, $8, $11, $12,
+      `INSERT INTO shift_types (organization_id, group_id, kind, name, color, starts_at, ends_at, starts_at2, ends_at2, is_health, requestable, annual_days, is_night, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $9, $10, $8, $11, $12, $13,
                (SELECT coalesce(max(sort_order), 0) + 10 FROM shift_types WHERE group_id = $2 AND kind = $3))
        RETURNING id`,
       [group.organizationId, groupId, body.kind, body.name, body.color, body.startsAt ?? null, body.endsAt ?? null, body.isHealth ?? false,
-        body.startsAt2 ?? null, body.endsAt2 ?? null, body.kind === 'absence' && (body.requestable ?? false), body.kind === 'absence' ? body.annualDays ?? null : null]);
+        body.startsAt2 ?? null, body.endsAt2 ?? null, body.kind === 'absence' && (body.requestable ?? false), body.kind === 'absence' ? body.annualDays ?? null : null,
+        body.kind === 'shift' && (body.isNight ?? false)]);
     return this.get(groupId, row!.id);
   }
 
@@ -141,6 +149,9 @@ export class ShiftTypesController {
     if (current.kind === 'shift' && body.annualDays != null) {
       throw new BadRequestException('Solo las ausencias llevan días al año');
     }
+    if (current.kind === 'absence' && body.isNight) {
+      throw new BadRequestException('Solo un turno puede ser de noche');
+    }
     if (current.kind === 'shift' && body.isHealth) {
       throw new BadRequestException('Solo una ausencia puede ser de salud');
     }
@@ -156,12 +167,13 @@ export class ShiftTypesController {
          is_health = coalesce($8, is_health),
          requestable = coalesce($12, requestable),
          annual_days = CASE WHEN $13 THEN $14::smallint ELSE annual_days END,
+         is_night = coalesce($15, is_night),
          archived_at = CASE WHEN $9::boolean IS NULL THEN archived_at
                             WHEN $9 THEN coalesce(archived_at, now()) ELSE NULL END
        WHERE id = $1 AND group_id = $2`,
       [typeId, groupId, body.name ?? null, body.color ?? null, hours, body.startsAt ?? null, body.endsAt ?? null,
         body.isHealth ?? null, body.archived ?? null, body.startsAt2 ?? null, body.endsAt2 ?? null, body.requestable ?? null,
-        body.annualDays !== undefined, body.annualDays ?? null]);
+        body.annualDays !== undefined, body.annualDays ?? null, body.isNight ?? null]);
     return this.get(groupId, typeId);
   }
 

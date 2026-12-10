@@ -10,6 +10,7 @@ import { GroupsController } from './groups.controller.js';
 import { HolidaysController } from './holidays.controller.js';
 import { InvitationsController } from './invitations.controller.js';
 import { PatternsController } from './patterns.controller.js';
+import { AllocationController } from './allocation.js';
 import { BalancesController } from './balances.controller.js';
 import { RequestsController } from './requests.controller.js';
 import { RosterController } from './roster.controller.js';
@@ -32,7 +33,7 @@ export class AppModule implements OnApplicationShutdown {
   static forRoot(config: ApiConfig, mailer?: Mailer): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController, ShiftTypesController, RosterController, PatternsController, HolidaysController, RequestsController, BalancesController],
+      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController, ShiftTypesController, RosterController, PatternsController, HolidaysController, RequestsController, BalancesController, AllocationController],
       providers: [
         { provide: API_CONFIG, useValue: config },
         // Dos conexiones separadas, con roles distintos (ADR 0002 y 0004).

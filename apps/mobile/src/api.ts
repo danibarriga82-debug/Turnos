@@ -64,6 +64,10 @@ export interface ShiftType {
   requestable: boolean;
   /** Días al año de esta ausencia en el grupo (R3); null, sin saldo. */
   annualDays: number | null;
+  /** Turno de noche, para las normas de reparto (R9). */
+  isNight: boolean;
+  /** Orden del permiso en las normas de reparto (R9). */
+  allocationOrder: number | null;
   /** Ausencia de la lista fija: se modifica, pero no se retira. */
   fixed: boolean;
   archived: boolean;
@@ -76,6 +80,7 @@ export type ShiftTypeInput = {
   startsAt2: string | null; endsAt2: string | null; isHealth: boolean;
   requestable?: boolean;
   annualDays?: number | null;
+  isNight?: boolean;
 };
 
 /** Saldo de una ausencia un año (R3): lo que tiene, lo gastado, lo pedido pendiente y lo que queda. */
@@ -118,7 +123,26 @@ export interface ShiftRequest {
   fullDays?: DayLoad[];
 }
 /** Ocupación de un día (R6): personas que ya libran y las que lo han pedido. */
-export interface DayLoad { day: string; approved: number; pending: number }
+export interface DayLoad {
+  day: string; approved: number; pending: number;
+  limit?: number;
+  /** Con las normas de reparto activadas (R8): quienes lo piden, en orden, y a quién le tocaría. */
+  ranking?: Ranked[];
+}
+/** Tipo de día para el reparto (R9). Los festivos cuentan como fin de semana. */
+export type DayKind = 'weekend' | 'night' | 'weekend_night' | 'other';
+export interface Ranked {
+  requestId: string; userId: string; userName: string; shiftTypeId: string;
+  kind: DayKind; daysOff: number; seniority: string; wins: boolean;
+}
+export type AllocationRule = 'days_off' | 'days_off_then_seniority' | 'seniority_then_days_off' | 'seniority';
+export interface AllocationSettings {
+  enabled: boolean;
+  rule: AllocationRule;
+  /** Permisos que se pueden pedir, en orden de preferencia; las vacaciones, siempre primero. */
+  order: { id: string; name: string; vacation: boolean }[];
+  people: { userId: string; name: string; seniority: string | null; joinedAt: string }[];
+}
 /** Quién ha pedido días (R7). Sin motivo si es de salud y lo ve un compañero. */
 export interface BoardEntry {
   id: string; userId: string; userName: string; shiftTypeId: string | null; from: string; to: string; status: 'pending' | 'approved';
@@ -270,6 +294,11 @@ export const api = {
     request<{ counts: BalanceCounts }>('PUT', `/groups/${groupId}/balances/settings`, { counts }),
   setAllowance: (groupId: string, userId: string, shiftTypeId: string, year: number, days: number | null) =>
     request<BalanceItem>('PUT', `/groups/${groupId}/balances/${userId}`, { shiftTypeId, year, days }),
+  allocation: (groupId: string) => request<AllocationSettings>('GET', `/groups/${groupId}/allocation`),
+  setAllocation: (groupId: string, settings: { enabled: boolean; rule: AllocationRule; order: string[] }) =>
+    request<AllocationSettings>('PUT', `/groups/${groupId}/allocation`, settings),
+  setSeniority: (groupId: string, userId: string, seniority: string | null) =>
+    request<{ userId: string; seniority: string | null }>('PUT', `/groups/${groupId}/allocation/people/${userId}`, { seniority }),
   setRequestSettings: (groupId: string, settings: RequestSettings) =>
     request<RequestSettings>('PUT', `/groups/${groupId}/requests/settings`, settings),
   requests: (groupId: string) => request<RequestsOverview>('GET', `/groups/${groupId}/requests`),

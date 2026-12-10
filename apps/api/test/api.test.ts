@@ -1013,12 +1013,12 @@ describe('Solicitudes (R1, R2)', () => {
     const b = (await ask(bruno, 'Asuntos propios', '2030-12-03', '2030-12-04')).body.id as string;
     list = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body;
     const full = (id: string) => list.pending.find((r: { id: string }) => r.id === id).fullDays;
-    assert.deepEqual(full(a), [{ day: '2030-12-03', approved: 0, pending: 2 }]);
-    assert.deepEqual(full(b), [{ day: '2030-12-03', approved: 0, pending: 2 }]);
+    assert.deepEqual(full(a), [{ day: '2030-12-03', approved: 0, pending: 2, limit: 1 }]);
+    assert.deepEqual(full(b), [{ day: '2030-12-03', approved: 0, pending: 2, limit: 1 }]);
     // Aprobada una, el día sigue lleno; el administrador puede aprobar la otra igualmente.
     await call('POST', `/groups/${groupId}/requests/${a}/approve`, { cookie: ana, body: {} });
     list = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body;
-    assert.deepEqual(full(b), [{ day: '2030-12-03', approved: 1, pending: 1 }]);
+    assert.deepEqual(full(b), [{ day: '2030-12-03', approved: 1, pending: 1, limit: 1 }]);
     assert.equal((await call('POST', `/groups/${groupId}/requests/${b}/approve`, { cookie: ana, body: {} })).status, 200);
     // Los ajustes solo llegan a quien administra.
     assert.equal((await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.settings, null);
@@ -1125,5 +1125,97 @@ describe('Saldos (R3, R4)', () => {
     const back = await call('PUT', `/groups/${groupId}/balances/${carmenId}`, { cookie: ana, body: { ...body, days: null } });
     assert.equal(back.body.allowed, 5);
     assert.equal(back.body.adjusted, false);
+  });
+});
+
+describe('Normas de reparto (R8, R9)', () => {
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  const types: Record<string, string> = {};
+  const ask = async (cookie: string, name: string, day: string) => {
+    const res = await call('POST', `/groups/${groupId}/requests`, { cookie, body: { shiftTypeId: types[name], from: day, to: day } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  /** Quiénes piden ese día, en orden, con ✓ a quien le toca. */
+  const ranking = async (day: string) => {
+    const pending = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body.pending as
+      { fullDays: { day: string; ranking?: { userName: string; wins: boolean; kind: string; daysOff: number }[] }[] }[];
+    const d = pending.flatMap((r) => r.fullDays).find((f) => f.day === day);
+    return d?.ranking?.map((r) => `${r.userName}${r.wins ? ' ✓' : ''} ${r.kind} ${r.daysOff}`);
+  };
+  const settings = (body: object) => call('PUT', `/groups/${groupId}/allocation`, { cookie: ana, body });
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con reparto' } })).body.id;
+    await call('POST', `/groups/${groupId}/shift-types`, { cookie: ana, body: { kind: 'absence', name: 'Formación', color: '#123456', requestable: true } });
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    for (const name of ['Vacaciones', 'Asuntos propios']) {
+      await call('PATCH', `/groups/${groupId}/shift-types/${types[name]}`, { cookie: ana, body: { requestable: true } });
+    }
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    for (const cookie of [carmen, bruno]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana });
+    }
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+    await call('PUT', `/groups/${groupId}/requests/settings`, { cookie: ana, body: { dailyLimit: 1, visibleToMembers: false } });
+  });
+
+  test('turnos de noche: «Noche» lo es; una ausencia no puede serlo', async () => {
+    const list = (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { name: string; isNight: boolean }[];
+    assert.deepEqual(list.filter((t) => t.isNight).map((t) => t.name), ['Noche']);
+    assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Vacaciones']}`, { cookie: ana, body: { isNight: true } })).status, 400);
+    assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Tarde']}`, { cookie: ana, body: { isNight: true } })).body.isNight, true);
+    await call('PATCH', `/groups/${groupId}/shift-types/${types['Tarde']}`, { cookie: ana, body: { isNight: false } });
+  });
+
+  test('solo el administrador configura las normas; apagadas no proponen nada', async () => {
+    assert.equal((await call('GET', `/groups/${groupId}/allocation`, { cookie: carmen })).status, 403);
+    const conf = (await call('GET', `/groups/${groupId}/allocation`, { cookie: ana })).body;
+    assert.equal(conf.enabled, false);
+    assert.equal(conf.rule, 'days_off_then_seniority');
+    assert.deepEqual(conf.order.map((t: { name: string }) => t.name), ['Vacaciones', 'Asuntos propios', 'Formación']);
+    assert.equal(conf.people.length, 2);
+    await ask(carmen, 'Asuntos propios', '2031-02-03');
+    await ask(bruno, 'Vacaciones', '2031-02-03');
+    assert.equal(await ranking('2031-02-03'), undefined);
+  });
+
+  test('las vacaciones van delante; los demás permisos, en el orden del administrador', async () => {
+    await settings({ enabled: true, rule: 'days_off_then_seniority', order: [] });
+    assert.deepEqual(await ranking('2031-02-03'), ['Bruno ✓ other 0', 'Carmen other 0']); // lunes
+    await ask(carmen, 'Asuntos propios', '2031-02-10');
+    await ask(bruno, 'Formación', '2031-02-10');
+    assert.deepEqual(await ranking('2031-02-10'), ['Carmen ✓ other 0', 'Bruno other 0']);
+    const conf = (await settings({ enabled: true, rule: 'days_off_then_seniority', order: [types['Formación'], types['Asuntos propios']] })).body;
+    assert.deepEqual(conf.order.map((t: { name: string }) => t.name), ['Vacaciones', 'Formación', 'Asuntos propios']);
+    assert.deepEqual(await ranking('2031-02-10'), ['Bruno ✓ other 0', 'Carmen other 0']);
+  });
+
+  test('a igual motivo, quien menos ha librado ese tipo de día; o la antigüedad', async () => {
+    // Carmen ya libró un sábado ese año; Bruno, ninguno.
+    await call('PUT', `/groups/${groupId}/roster/${carmenId}/2031-01-04`, { cookie: ana, body: { shiftTypeIds: [types['Vacaciones']] } });
+    await ask(carmen, 'Vacaciones', '2031-03-08'); // sábado
+    await ask(bruno, 'Vacaciones', '2031-03-08');
+    assert.deepEqual(await ranking('2031-03-08'), ['Bruno ✓ weekend 0', 'Carmen weekend 1']);
+
+    assert.equal((await call('PUT', `/groups/${groupId}/allocation/people/${carmenId}`, { cookie: carmen, body: { seniority: '2010-01-01' } })).status, 403);
+    assert.deepEqual((await call('PUT', `/groups/${groupId}/allocation/people/${carmenId}`, { cookie: ana, body: { seniority: '2010-01-01' } })).body,
+      { userId: carmenId, seniority: '2010-01-01' });
+    await settings({ enabled: true, rule: 'seniority_then_days_off', order: [] });
+    assert.deepEqual(await ranking('2031-03-08'), ['Carmen ✓ weekend 1', 'Bruno weekend 0']);
+    await settings({ enabled: true, rule: 'days_off', order: [] });
+    assert.deepEqual(await ranking('2031-03-08'), ['Bruno ✓ weekend 0', 'Carmen weekend 1']);
+  });
+
+  test('una noche de fin de semana es otro tipo de día', async () => {
+    const brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+    await call('PUT', `/groups/${groupId}/roster/${brunoId}/2031-03-15`, { cookie: ana, body: { shiftTypeIds: [types['Noche']] } });
+    await ask(carmen, 'Vacaciones', '2031-03-15');
+    await ask(bruno, 'Vacaciones', '2031-03-15');
+    assert.deepEqual(await ranking('2031-03-15'), ['Bruno ✓ weekend_night 0', 'Carmen weekend 1']);
   });
 });
