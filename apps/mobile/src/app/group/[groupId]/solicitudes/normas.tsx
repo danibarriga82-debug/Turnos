@@ -1,20 +1,27 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { api, errorMessage, type AllocationRule, type AllocationSettings } from '../../../../api';
+import { api, errorMessage, type AllocationSettings, type Criterion, type DayKind } from '../../../../api';
 import { fromSpanishDate, toSpanishDate } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
 
-const RULES: { value: AllocationRule; label: string; hint: string }[] = [
-  { value: 'days_off_then_seniority', label: 'Días librados y, si empatan, antigüedad',
-    hint: 'Primero quien menos ha librado ese tipo de día; a igualdad, quien tiene más antigüedad.' },
-  { value: 'days_off', label: 'Solo días librados', hint: 'Quien menos ha librado ese tipo de día.' },
-  { value: 'seniority_then_days_off', label: 'Antigüedad y, si empatan, días librados',
-    hint: 'Primero quien tiene más antigüedad; a igualdad, quien menos ha librado.' },
-  { value: 'seniority', label: 'Solo antigüedad', hint: 'Quien tiene más antigüedad.' },
+const DAYS: { value: DayKind; label: string; hint: string }[] = [
+  { value: 'weekend', label: 'Fines de semana y festivos', hint: 'Si piden un sábado, domingo o festivo, va antes quien menos ha librado.' },
+  { value: 'night', label: 'Noches', hint: 'Si el día pedido tienen turno de noche, va antes quien menos noches ha librado.' },
+  { value: 'weekend_night', label: 'Noches de fin de semana', hint: 'Se cuentan aparte. Si no lo activas, cuentan como un fin de semana más.' },
+  { value: 'other', label: 'Resto de días', hint: 'Los demás días: va antes quien menos ha librado.' },
 ];
+
+/** Los permisos por niveles de preferencia, sin las vacaciones, que no se mueven. */
+function levelsOf(s: AllocationSettings): string[][] {
+  const levels = new Map<number, string[]>();
+  for (const t of s.order) {
+    if (!t.vacation) levels.set(t.level, [...(levels.get(t.level) ?? []), t.id]);
+  }
+  return [...levels.entries()].sort(([a], [b]) => a - b).map(([, ids]) => ids);
+}
 
 /** Normas de reparto (R8, R9): qué cuenta cuando un día hay más solicitudes que plazas. */
 export default function AllocationScreen() {
@@ -36,12 +43,27 @@ export default function AllocationScreen() {
     }
   }
 
-  const save = (s: AllocationSettings, change: Partial<{ enabled: boolean; rule: AllocationRule; order: string[] }>) =>
-    run(() => api.setAllocation(groupId, { enabled: s.enabled, rule: s.rule, order: s.order.map((t) => t.id), ...change }));
+  const save = (s: AllocationSettings, change: Partial<{ enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; order: string[][] }>) =>
+    run(() => api.setAllocation(groupId, { enabled: s.enabled, criteria: s.criteria, seniorityFirst: s.seniorityFirst, order: levelsOf(s), ...change }));
 
+  /** Sube o baja un nivel entero. */
   function move(s: AllocationSettings, index: number, delta: number) {
-    const order = s.order.map((t) => t.id);
+    const order = levelsOf(s);
     [order[index], order[index + delta]] = [order[index + delta]!, order[index]!];
+    void save(s, { order });
+  }
+
+  /** Un nivel pasa a valer lo mismo que el de encima. */
+  function merge(s: AllocationSettings, index: number) {
+    const order = levelsOf(s);
+    order.splice(index - 1, 2, [...order[index - 1]!, ...order[index]!]);
+    void save(s, { order });
+  }
+
+  /** Un permiso deja de estar igualado: queda justo debajo de los demás. */
+  function split(s: AllocationSettings, index: number, id: string) {
+    const order = levelsOf(s);
+    order.splice(index, 1, order[index]!.filter((x) => x !== id), [id]);
     void save(s, { order });
   }
 
@@ -57,6 +79,23 @@ export default function AllocationScreen() {
 
   if (!data && !error) return <View style={styles.center}><ActivityIndicator /></View>;
 
+  const vacation = data?.order.find((t) => t.vacation);
+  const levels = data ? levelsOf(data) : [];
+  const nameOf = (id: string) => data?.order.find((t) => t.id === id)?.name ?? '';
+
+  const on = (c: Criterion) => data?.criteria.includes(c) ?? false;
+  /** Interruptor de un parámetro de reparto. */
+  const toggle = (s: AllocationSettings, c: Criterion, label: string, hint: string) => (
+    <View key={c} style={local.toggle}>
+      <View style={styles.flex}>
+        <Text style={styles.rowTitle}>{label}</Text>
+        <Text style={styles.hint}>{hint}</Text>
+      </View>
+      <Switch accessibilityLabel={label} value={on(c)} disabled={busy}
+        onValueChange={(value) => void save(s, { criteria: value ? [...s.criteria, c] : s.criteria.filter((x) => x !== c) })} />
+    </View>
+  );
+
   return (
     <Screen>
       {error && <Text style={styles.error}>{error}</Text>}
@@ -71,64 +110,106 @@ export default function AllocationScreen() {
             quién le tocaría librar. La decisión es siempre tuya: puedes aprobar a otras personas.
           </Text>
 
-          <Text style={styles.section}>1. Por motivo</Text>
-          <Text style={styles.hint}>Las vacaciones van siempre primero. Ordena los demás permisos de más a menos preferencia.</Text>
-          {data.order.map((t, i) => (
-            <View key={t.id} style={local.row}>
-              <Text style={local.position}>{i + 1}.</Text>
-              <Text style={[styles.rowTitle, styles.flex]}>{t.name}</Text>
-              {!t.vacation && (
-                <>
-                  <Pressable accessibilityLabel={`Subir ${t.name}`} disabled={busy || i <= 1} onPress={() => move(data, i, -1)}>
-                    <Text style={[local.arrow, (busy || i <= 1) && local.off]}>▲</Text>
-                  </Pressable>
-                  <Pressable accessibilityLabel={`Bajar ${t.name}`} disabled={busy || i === data.order.length - 1} onPress={() => move(data, i, 1)}>
-                    <Text style={[local.arrow, (busy || i === data.order.length - 1) && local.off]}>▼</Text>
-                  </Pressable>
-                </>
-              )}
-            </View>
-          ))}
-          {data.order.length === 0 && <Text style={styles.hint}>Todavía no se puede pedir ningún motivo.</Text>}
+          <Text style={styles.section}>Qué se tiene en cuenta</Text>
+          <Text style={styles.hint}>Activa solo lo que quieras que cuente. Lo que dejes apagado no se tiene en cuenta.</Text>
 
-          <Text style={styles.section}>2. Entre quienes piden por el mismo motivo</Text>
-          {RULES.map((r) => (
-            <Pressable key={r.value} style={[local.option, data.rule === r.value && local.optionOn]} disabled={busy}
-              onPress={() => data.rule !== r.value && void save(data, { rule: r.value })}>
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{r.label}</Text>
-                <Text style={styles.hint}>{r.hint}</Text>
-              </View>
-              {data.rule === r.value && <Text style={local.check}>✓</Text>}
-            </Pressable>
-          ))}
-          <Text style={styles.hint}>
-            Los días librados se cuentan en el año y por tipo de día: fines de semana (los festivos cuentan como fin de semana),
-            noches, noches de fin de semana y resto de días. Si alguien pide un sábado, se mira cuántos fines de semana ha librado.
-            Marca qué turnos son de noche en «Turnos y ausencias».
-          </Text>
+          {toggle(data, 'reason', 'Orden de los permisos', 'Unos permisos van antes que otros. Si no lo activas, solo las vacaciones van por delante.')}
+          {on('reason') && (
+            <>
+              <Text style={styles.hint}>
+                Las vacaciones van siempre primero. Ordena los demás de más a menos preferencia. Si quieres que varios valgan lo
+                mismo, pulsa «Igualar con el de arriba».
+              </Text>
+              {vacation && (
+                <View style={local.level}>
+                  <Text style={local.position}>1.</Text>
+                  <Text style={[styles.rowTitle, styles.flex]}>{vacation.name}</Text>
+                </View>
+              )}
+              {levels.map((ids, i) => {
+                const names = ids.map(nameOf).join(' y ');
+                const first = i === 0;
+                const last = i === levels.length - 1;
+                return (
+                  <View key={ids.join()} style={local.level}>
+                    <Text style={local.position}>{i + (vacation ? 2 : 1)}.</Text>
+                    <View style={[styles.flex, local.permits]}>
+                      {ids.map((id) => (
+                        <View key={id} style={local.permit}>
+                          <Text style={[styles.rowTitle, styles.flex]}>{nameOf(id)}</Text>
+                          {ids.length > 1 && (
+                            <Pressable accessibilityLabel={`Separar ${nameOf(id)}`} disabled={busy} onPress={() => split(data, i, id)}>
+                              <Text style={local.save}>Separar</Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      ))}
+                      {ids.length > 1 && <Text style={styles.hint}>Valen lo mismo.</Text>}
+                      {!first && (
+                        <Pressable accessibilityLabel={`Igualar ${names} con el de arriba`} disabled={busy} onPress={() => merge(data, i)}>
+                          <Text style={local.save}>Igualar con el de arriba</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                    <Pressable accessibilityLabel={`Subir ${names}`} disabled={busy || first} onPress={() => move(data, i, -1)}>
+                      <Text style={[local.arrow, (busy || first) && local.off]}>▲</Text>
+                    </Pressable>
+                    <Pressable accessibilityLabel={`Bajar ${names}`} disabled={busy || last} onPress={() => move(data, i, 1)}>
+                      <Text style={[local.arrow, (busy || last) && local.off]}>▼</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+              {data.order.length === 0 && <Text style={styles.hint}>Todavía no se puede pedir ningún motivo.</Text>}
+            </>
+          )}
+
+          <Text style={styles.section}>Días librados este año</Text>
+          {DAYS.map((d) => toggle(data, d.value, d.label, d.hint))}
+          <Text style={styles.hint}>Marca qué turnos son de noche en «Turnos y ausencias».</Text>
 
           <Text style={styles.section}>Antigüedad</Text>
-          <Text style={styles.hint}>Si no pones una fecha, cuenta la de entrada en el grupo.</Text>
-          {data.people.map((p) => {
-            const value = dates[p.userId] ?? (p.seniority ? toSpanishDate(p.seniority) : '');
-            const changed = dates[p.userId] !== undefined;
-            return (
-              <View key={p.userId} style={local.person}>
-                <View style={styles.flex}>
-                  <Text style={styles.rowTitle}>{p.name}</Text>
-                  {!p.seniority && <Text style={styles.hint}>Entró el {toSpanishDate(p.joinedAt)}</Text>}
-                </View>
-                <TextInput style={[styles.input, local.date]} value={value} placeholder="DD/MM/AAAA" maxLength={10}
-                  keyboardType="numbers-and-punctuation" onChangeText={(text) => setDates({ ...dates, [p.userId]: text })} />
-                {changed && (
-                  <Pressable disabled={busy} onPress={() => saveSeniority(p.userId)}>
-                    <Text style={local.save}>Guardar</Text>
-                  </Pressable>
-                )}
-              </View>
-            );
-          })}
+          {toggle(data, 'seniority', 'Tener en cuenta la antigüedad', 'Va antes quien lleva más tiempo.')}
+          {on('seniority') && (
+            <>
+              {DAYS.some((d) => on(d.value)) && (
+                <>
+                  <Text style={local.question}>¿Qué se mira antes?</Text>
+                  {[false, true].map((first) => (
+                    <Pressable key={String(first)} style={[local.option, data.seniorityFirst === first && local.optionOn]} disabled={busy}
+                      onPress={() => data.seniorityFirst !== first && void save(data, { seniorityFirst: first })}>
+                      <Text style={[styles.rowTitle, styles.flex]}>
+                        {first ? 'La antigüedad y, si empatan, los días librados' : 'Los días librados y, si empatan, la antigüedad'}
+                      </Text>
+                      {data.seniorityFirst === first && <Text style={local.check}>✓</Text>}
+                    </Pressable>
+                  ))}
+                </>
+              )}
+              <Text style={styles.hint}>Si a alguien no le pones fecha, cuenta la de entrada en el grupo.</Text>
+              {data.people.map((p) => {
+                const value = dates[p.userId] ?? (p.seniority ? toSpanishDate(p.seniority) : '');
+                const changed = dates[p.userId] !== undefined;
+                return (
+                  <View key={p.userId} style={local.person}>
+                    <View style={styles.flex}>
+                      <Text style={styles.rowTitle}>{p.name}</Text>
+                      {!p.seniority && <Text style={styles.hint}>Entró el {toSpanishDate(p.joinedAt)}</Text>}
+                    </View>
+                    <TextInput style={[styles.input, local.date]} value={value} placeholder="DD/MM/AAAA" maxLength={10}
+                      keyboardType="numbers-and-punctuation" onChangeText={(text) => setDates({ ...dates, [p.userId]: text })} />
+                    {changed && (
+                      <Pressable disabled={busy} onPress={() => saveSeniority(p.userId)}>
+                        <Text style={local.save}>Guardar</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })}
+            </>
+          )}
+
+          <Text style={styles.hint}>Si con lo que has activado hay un empate, la app te lo dice y decides tú.</Text>
         </>
       )}
     </Screen>
@@ -136,7 +217,11 @@ export default function AllocationScreen() {
 }
 
 const local = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eef1f5' },
+  level: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#d8dee6', borderRadius: 10 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  question: { fontWeight: '600', marginTop: 4 },
+  permits: { gap: 8 },
+  permit: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   position: { width: 24, fontSize: 16, fontWeight: '600', color: '#555' },
   arrow: { fontSize: 18, color: '#1f6feb', paddingHorizontal: 8 },
   off: { color: '#c5ccd6' },

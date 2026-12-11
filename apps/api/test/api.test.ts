@@ -1141,10 +1141,11 @@ describe('Normas de reparto (R8, R9)', () => {
   /** Quiénes piden ese día, en orden, con ✓ a quien le toca. */
   const ranking = async (day: string) => {
     const pending = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body.pending as
-      { fullDays: { day: string; ranking?: { userName: string; wins: boolean; kind: string; daysOff: number }[] }[] }[];
+      { fullDays: { day: string; ranking?: { userName: string; wins: boolean; tied: boolean; kind: string; daysOff: number | null }[] }[] }[];
     const d = pending.flatMap((r) => r.fullDays).find((f) => f.day === day);
-    return d?.ranking?.map((r) => `${r.userName}${r.wins ? ' ✓' : ''} ${r.kind} ${r.daysOff}`);
+    return d?.ranking?.map((r) => `${r.userName}${r.wins ? ' ✓' : r.tied ? ' =' : ''} ${r.kind} ${r.daysOff ?? '-'}`);
   };
+  const DAYS = ['weekend', 'night', 'weekend_night', 'other'];
   const settings = (body: object) => call('PUT', `/groups/${groupId}/allocation`, { cookie: ana, body });
 
   before(async () => {
@@ -1176,7 +1177,7 @@ describe('Normas de reparto (R8, R9)', () => {
     assert.equal((await call('GET', `/groups/${groupId}/allocation`, { cookie: carmen })).status, 403);
     const conf = (await call('GET', `/groups/${groupId}/allocation`, { cookie: ana })).body;
     assert.equal(conf.enabled, false);
-    assert.equal(conf.rule, 'days_off_then_seniority');
+    assert.deepEqual(conf.criteria, []);
     assert.deepEqual(conf.order.map((t: { name: string }) => t.name), ['Vacaciones', 'Asuntos propios', 'Formación']);
     assert.equal(conf.people.length, 2);
     await ask(carmen, 'Asuntos propios', '2031-02-03');
@@ -1185,18 +1186,46 @@ describe('Normas de reparto (R8, R9)', () => {
   });
 
   test('las vacaciones van delante; los demás permisos, en el orden del administrador', async () => {
-    await settings({ enabled: true, rule: 'days_off_then_seniority', order: [] });
+    await settings({ enabled: true, criteria: ['reason', ...DAYS, 'seniority'], seniorityFirst: false, order: [] });
     assert.deepEqual(await ranking('2031-02-03'), ['Bruno ✓ other 0', 'Carmen other 0']); // lunes
     await ask(carmen, 'Asuntos propios', '2031-02-10');
     await ask(bruno, 'Formación', '2031-02-10');
     assert.deepEqual(await ranking('2031-02-10'), ['Carmen ✓ other 0', 'Bruno other 0']);
-    const conf = (await settings({ enabled: true, rule: 'days_off_then_seniority', order: [types['Formación'], types['Asuntos propios']] })).body;
+    const conf = (await settings({ enabled: true, criteria: ['reason', ...DAYS, 'seniority'], seniorityFirst: false, order: [[types['Formación']], [types['Asuntos propios']]] })).body;
     assert.deepEqual(conf.order.map((t: { name: string }) => t.name), ['Vacaciones', 'Formación', 'Asuntos propios']);
     assert.deepEqual(await ranking('2031-02-10'), ['Bruno ✓ other 0', 'Carmen other 0']);
   });
 
+  test('permisos igualados: deciden los días librados y la antigüedad; las vacaciones siguen delante', async () => {
+    const equal = [[types['Vacaciones'], types['Asuntos propios'], types['Formación']]];
+    const conf = (await settings({ enabled: true, criteria: ['reason', ...DAYS], seniorityFirst: false, order: equal })).body;
+    assert.deepEqual(conf.order.map((t: { name: string; level: number }) => `${t.level} ${t.name}`),
+      ['0 Vacaciones', '1 Asuntos propios', '1 Formación']);
+    // Carmen (Asuntos propios) ya ha librado un laborable; Bruno (Formación), ninguno.
+    const free = (names: string[]) =>
+      call('PUT', `/groups/${groupId}/roster/${carmenId}/2031-01-14`, { cookie: ana, body: { shiftTypeIds: names.map((n) => types[n]) } });
+    await free(['Vacaciones']);
+    assert.deepEqual(await ranking('2031-02-10'), ['Bruno ✓ other 0', 'Carmen other 1']);
+    // Con la misma igualdad y por antigüedad, Carmen.
+    await call('PUT', `/groups/${groupId}/allocation/people/${carmenId}`, { cookie: ana, body: { seniority: '2010-01-01' } });
+    await settings({ enabled: true, criteria: ['reason', 'seniority'], seniorityFirst: false, order: equal });
+    assert.deepEqual(await ranking('2031-02-10'), ['Carmen ✓ other -', 'Bruno other -']);
+    assert.deepEqual(await ranking('2031-02-03'), ['Bruno ✓ other -', 'Carmen other -']); // vacaciones de Bruno
+    // Sin ningún parámetro activo no se mira ni el orden ni la antigüedad: empate, decide el administrador.
+    await settings({ enabled: true, criteria: [], seniorityFirst: false, order: [[types['Formación']], [types['Asuntos propios']]] });
+    assert.deepEqual(await ranking('2031-02-10'), ['Bruno = other -', 'Carmen = other -']);
+    assert.deepEqual(await ranking('2031-02-03'), ['Bruno ✓ other -', 'Carmen other -']); // las vacaciones, siempre delante
+    // Separados, manda el orden.
+    await settings({ enabled: true, criteria: ['reason', 'seniority'], seniorityFirst: false, order: [[types['Formación']], [types['Asuntos propios']]] });
+    assert.deepEqual(await ranking('2031-02-10'), ['Bruno ✓ other -', 'Carmen other -']);
+    assert.equal((await settings({ enabled: true, criteria: ['reason', 'seniority'], seniorityFirst: false, order: [[types['Formación']], [types['Formación']]] })).status, 400);
+    await free([]);
+    await call('PUT', `/groups/${groupId}/allocation/people/${carmenId}`, { cookie: ana, body: { seniority: null } });
+  });
+
   test('a igual motivo, quien menos ha librado ese tipo de día; o la antigüedad', async () => {
     // Carmen ya libró un sábado ese año; Bruno, ninguno.
+    await settings({ enabled: true, criteria: ['reason', ...DAYS, 'seniority'], seniorityFirst: false, order: [] });
     await call('PUT', `/groups/${groupId}/roster/${carmenId}/2031-01-04`, { cookie: ana, body: { shiftTypeIds: [types['Vacaciones']] } });
     await ask(carmen, 'Vacaciones', '2031-03-08'); // sábado
     await ask(bruno, 'Vacaciones', '2031-03-08');
@@ -1205,10 +1234,14 @@ describe('Normas de reparto (R8, R9)', () => {
     assert.equal((await call('PUT', `/groups/${groupId}/allocation/people/${carmenId}`, { cookie: carmen, body: { seniority: '2010-01-01' } })).status, 403);
     assert.deepEqual((await call('PUT', `/groups/${groupId}/allocation/people/${carmenId}`, { cookie: ana, body: { seniority: '2010-01-01' } })).body,
       { userId: carmenId, seniority: '2010-01-01' });
-    await settings({ enabled: true, rule: 'seniority_then_days_off', order: [] });
+    await settings({ enabled: true, criteria: ['reason', ...DAYS, 'seniority'], seniorityFirst: true, order: [] });
     assert.deepEqual(await ranking('2031-03-08'), ['Carmen ✓ weekend 1', 'Bruno weekend 0']);
-    await settings({ enabled: true, rule: 'days_off', order: [] });
+    await settings({ enabled: true, criteria: ['reason', ...DAYS], seniorityFirst: false, order: [] });
     assert.deepEqual(await ranking('2031-03-08'), ['Bruno ✓ weekend 0', 'Carmen weekend 1']);
+    // Con los fines de semana sin activar, un sábado no los mira.
+    await settings({ enabled: true, criteria: ['reason', 'other'], seniorityFirst: false, order: [] });
+    assert.deepEqual(await ranking('2031-03-08'), ['Bruno = weekend -', 'Carmen = weekend -']);
+    await settings({ enabled: true, criteria: ['reason', ...DAYS], seniorityFirst: false, order: [] });
   });
 
   test('una noche de fin de semana es otro tipo de día', async () => {
@@ -1217,5 +1250,8 @@ describe('Normas de reparto (R8, R9)', () => {
     await ask(carmen, 'Vacaciones', '2031-03-15');
     await ask(bruno, 'Vacaciones', '2031-03-15');
     assert.deepEqual(await ranking('2031-03-15'), ['Bruno ✓ weekend_night 0', 'Carmen weekend 1']);
+    // Si no se distinguen esas noches, para Bruno es un fin de semana más.
+    await settings({ enabled: true, criteria: ['reason', 'weekend'], seniorityFirst: false, order: [] });
+    assert.deepEqual(await ranking('2031-03-15'), ['Bruno ✓ weekend 0', 'Carmen weekend 1']);
   });
 });

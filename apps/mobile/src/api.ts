@@ -133,14 +133,22 @@ export interface DayLoad {
 export type DayKind = 'weekend' | 'night' | 'weekend_night' | 'other';
 export interface Ranked {
   requestId: string; userId: string; userName: string; shiftTypeId: string;
-  kind: DayKind; daysOff: number; seniority: string; wins: boolean;
+  kind: DayKind;
+  /** null si no se tienen en cuenta. */
+  daysOff: number | null; seniority: string | null;
+  wins: boolean;
+  /** Empata por la última plaza: decide el administrador. */
+  tied: boolean;
 }
-export type AllocationRule = 'days_off' | 'days_off_then_seniority' | 'seniority_then_days_off' | 'seniority';
+/** Parámetros de reparto (R9): solo cuentan los que activa el administrador. */
+export type Criterion = 'reason' | DayKind | 'seniority';
 export interface AllocationSettings {
   enabled: boolean;
-  rule: AllocationRule;
-  /** Permisos que se pueden pedir, en orden de preferencia; las vacaciones, siempre primero. */
-  order: { id: string; name: string; vacation: boolean }[];
+  criteria: Criterion[];
+  /** Con días librados y antigüedad activos, cuál va antes. */
+  seniorityFirst: boolean;
+  /** Permisos que se pueden pedir, por nivel de preferencia; los del mismo nivel valen igual. Las vacaciones, siempre primero. */
+  order: { id: string; name: string; vacation: boolean; level: number }[];
   people: { userId: string; name: string; seniority: string | null; joinedAt: string }[];
 }
 /** Quién ha pedido días (R7). Sin motivo si es de salud y lo ve un compañero. */
@@ -295,7 +303,7 @@ export const api = {
   setAllowance: (groupId: string, userId: string, shiftTypeId: string, year: number, days: number | null) =>
     request<BalanceItem>('PUT', `/groups/${groupId}/balances/${userId}`, { shiftTypeId, year, days }),
   allocation: (groupId: string) => request<AllocationSettings>('GET', `/groups/${groupId}/allocation`),
-  setAllocation: (groupId: string, settings: { enabled: boolean; rule: AllocationRule; order: string[] }) =>
+  setAllocation: (groupId: string, settings: { enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; order: string[][] }) =>
     request<AllocationSettings>('PUT', `/groups/${groupId}/allocation`, settings),
   setSeniority: (groupId: string, userId: string, seniority: string | null) =>
     request<{ userId: string; seniority: string | null }>('PUT', `/groups/${groupId}/allocation/people/${userId}`, { seniority }),

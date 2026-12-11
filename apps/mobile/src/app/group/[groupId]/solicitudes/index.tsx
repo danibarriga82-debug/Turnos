@@ -106,9 +106,12 @@ export default function RequestsScreen() {
                       <Text style={local.rankingTitle}>Según las normas, el {toSpanishDate(d.day)}:</Text>
                       {d.ranking!.map((c, i) => (
                         <Text key={c.requestId} style={[local.rankingRow, c.requestId === r.id && local.rankingMe]}>
-                          {i + 1}. {c.userName}{c.wins ? ' ✓ le toca' : ''} · {nameOfType(c.shiftTypeId)} · {KIND[c.kind](c.daysOff)}
+                          {i + 1}. {c.userName}{c.wins ? ' ✓ le toca' : c.tied ? ' (empate)' : ''} · {nameOfType(c.shiftTypeId)}
+                          {c.daysOff === null ? '' : ` · ${KIND[c.kind](c.daysOff)}`}
+                          {c.seniority === null ? '' : ` · antigüedad desde ${toSpanishDate(c.seniority)}`}
                         </Text>
                       ))}
+                      {d.ranking!.some((c) => c.tied) && <Text style={local.rankingRow}>Hay empate: decides tú.</Text>}
                     </View>
                   ))}
                   <TextInput style={styles.input} placeholder="Comentario para la persona (opcional)" maxLength={200}
@@ -262,7 +265,7 @@ const local = StyleSheet.create({
 
 /** Cómo se explica cuántos días de ese tipo ha librado cada persona (R9). */
 const KIND: Record<DayKind, (n: number) => string> = {
-  weekend: (n) => `${n} ${n === 1 ? 'fin de semana librado' : 'fines de semana librados'}`,
+  weekend: (n) => `${n} ${n === 1 ? 'día de fin de semana o festivo librado' : 'días de fin de semana o festivos librados'}`,
   night: (n) => `${n} ${n === 1 ? 'noche librada' : 'noches libradas'}`,
   weekend_night: (n) => `${n} ${n === 1 ? 'noche de fin de semana librada' : 'noches de fin de semana libradas'}`,
   other: (n) => `${n} ${n === 1 ? 'día laborable librado' : 'días laborables librados'}`,
