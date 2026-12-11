@@ -45,6 +45,8 @@ export class GroupsController {
         collectiveRosterVisible: group.settings.collectiveCalendarVisibleToWorkers,
         ...group.roster,
       },
+      // Intercambio de turnos entre compañeros (R10).
+      swapsEnabled: (await this.db.query<{ on: boolean }>('SELECT swaps_enabled AS on FROM groups WHERE id = $1', [groupId]))[0]?.on ?? false,
       permissions: {
         invite: this.access.can(group, 'member.invite'),
         revokeInvitation: this.access.can(group, 'invitation.revoke'),

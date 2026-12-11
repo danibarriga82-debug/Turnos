@@ -37,7 +37,7 @@ export default function GroupScreen() {
     }
   }
 
-  const go = (screen: 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante' | 'solicitudes' | 'saldos') =>
+  const go = (screen: 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante' | 'solicitudes' | 'intercambios' | 'saldos') =>
     router.push({ pathname: `/group/[groupId]/${screen}`, params: { groupId } });
 
   if (!group && !error) return <View style={styles.center}><ActivityIndicator /></View>;
@@ -60,6 +60,11 @@ export default function GroupScreen() {
             <Pressable style={styles.button} onPress={() => go('solicitudes')}>
               <Text style={styles.buttonText}>{group.permissions.createRequest && group.permissions.resolveRequests ? 'Solicitudes'
                 : group.permissions.createRequest ? 'Pedir días libres y mis solicitudes' : 'Solicitudes de días libres'}</Text>
+            </Pressable>
+          )}
+          {(group.permissions.configure || (group.swapsEnabled && (group.myRole || group.permissions.resolveRequests))) && (
+            <Pressable style={styles.button} onPress={() => go('intercambios')}>
+              <Text style={styles.buttonText}>Intercambios de turno</Text>
             </Pressable>
           )}
           {(group.myRole || group.permissions.configure) && (

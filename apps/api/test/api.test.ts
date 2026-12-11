@@ -1255,3 +1255,165 @@ describe('Normas de reparto (R8, R9)', () => {
     assert.deepEqual(await ranking('2031-03-15'), ['Bruno ✓ weekend 0', 'Carmen weekend 1']);
   });
 });
+
+describe('Intercambio de turnos (R10)', () => {
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  let brunoId = '';
+  const types: Record<string, string> = {};
+  const names: Record<string, string> = {};
+  const set = async (userId: string, day: string, ...list: string[]) => {
+    const res = await call('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { cookie: ana, body: { shiftTypeIds: list.map((n) => types[n]) } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  /** Lo que tiene cada uno un día: «Carmen / Bruno». */
+  const day = async (d: string) => {
+    const rows = (await call('GET', `/groups/${groupId}/roster?from=${d}&to=${d}`, { cookie: ana })).body.assignments as
+      { userId: string | null; shiftTypeId: string; source: string }[];
+    const of = (id: string) => rows.filter((a) => a.userId === id).map((a) => names[a.shiftTypeId]).join('+') || '-';
+    return `${of(carmenId)} / ${of(brunoId)}`;
+  };
+  const propose = (dayA: string, dayB: string, cookie = carmen, partnerId = brunoId) =>
+    call('POST', `/groups/${groupId}/swaps`, { cookie, body: { partnerId, dayA, dayB } });
+  const act = (id: string, action: string, cookie: string) => call('POST', `/groups/${groupId}/swaps/${id}/${action}`, { cookie, body: {} });
+  const settings = (enabled: boolean, needsApproval: boolean) =>
+    call('PUT', `/groups/${groupId}/swaps/settings`, { cookie: ana, body: { enabled, needsApproval } });
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con intercambios' } })).body.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) {
+      types[t.name] = t.id;
+      names[t.id] = t.name;
+    }
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    for (const cookie of [carmen, bruno]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana });
+    }
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+    brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+  });
+
+  test('apagados al principio; solo el administrador los activa', async () => {
+    await set(carmenId, '2031-05-05', 'Mañana');
+    await set(brunoId, '2031-05-05', 'Tarde');
+    assert.equal((await propose('2031-05-05', '2031-05-05')).status, 409);
+    assert.equal((await call('PUT', `/groups/${groupId}/swaps/settings`, { cookie: carmen, body: { enabled: true, needsApproval: false } })).status, 403);
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.swapsEnabled, false);
+    assert.deepEqual((await settings(true, true)).body, { enabled: true, needsApproval: true });
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.swapsEnabled, true);
+    const list = (await call('GET', `/groups/${groupId}/swaps`, { cookie: carmen })).body;
+    assert.equal(list.canPropose, true);
+    assert.deepEqual(list.partners, [{ id: brunoId, name: 'Bruno' }]);
+  });
+
+  test('un turno por otro el mismo día: acepta el compañero y después el administrador', async () => {
+    const res = await propose('2031-05-05', '2031-05-05');
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal((await propose('2031-05-05', '2031-05-05')).status, 409); // ya propuesto
+    const id = res.body.id as string;
+    assert.equal((await act(id, 'accept', carmen)).status, 404); // solo el compañero
+    assert.equal((await act(id, 'approve', ana)).status, 409); // aún no ha aceptado
+    assert.deepEqual((await call('GET', `/groups/${groupId}/swaps`, { cookie: ana })).body.pending, []);
+    assert.equal((await act(id, 'accept', bruno)).body.status, 'accepted');
+    assert.equal(await day('2031-05-05'), 'Mañana / Tarde');
+    assert.equal((await act(id, 'approve', bruno)).status, 404); // no es quien aprueba
+    assert.equal((await call('GET', `/groups/${groupId}/swaps`, { cookie: ana })).body.pending[0].id, id);
+    const done = await act(id, 'approve', ana);
+    assert.equal(done.body.status, 'done', JSON.stringify(done.body));
+    assert.equal(await day('2031-05-05'), 'Tarde / Mañana');
+    assert.equal((await act(id, 'cancel', carmen)).status, 409);
+  });
+
+  test('un día por otro: cada uno hace el día del otro', async () => {
+    await set(carmenId, '2031-05-10', 'Mañana'); // sábado de Carmen
+    await set(brunoId, '2031-05-18', 'Noche'); // domingo de Bruno
+    await settings(true, false); // basta con el compañero
+    const id = (await propose('2031-05-10', '2031-05-18')).body.id as string;
+    const done = await act(id, 'accept', bruno);
+    assert.equal(done.body.status, 'done', JSON.stringify(done.body));
+    assert.equal(await day('2031-05-10'), '- / Mañana');
+    assert.equal(await day('2031-05-18'), 'Noche / -');
+    // Los ciclos no lo pisan: cuenta como puesto a mano.
+    assert.deepEqual(await sql(ownerUrl, `SELECT DISTINCT origin FROM roster_assignments WHERE group_id = '${groupId}' AND day = '2031-05-18'`), [['swap']]);
+  });
+
+  test('lo que no se puede proponer', async () => {
+    await set(carmenId, '2031-06-02', 'Mañana');
+    await set(brunoId, '2031-06-02', 'Mañana');
+    assert.equal((await propose('2031-06-02', '2031-06-02')).status, 400); // los dos lo mismo
+    assert.equal((await propose('2031-06-03', '2031-06-02')).status, 400); // ese día no trabajo
+    assert.equal((await propose('2031-06-02', '2031-06-03')).status, 400); // ese día no trabaja
+    assert.equal((await propose('2020-01-01', '2031-06-02')).status, 400);
+    assert.equal((await propose('2031-06-02', '2031-06-02', carmen, carmenId)).status, 400); // conmigo
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { collectiveRosterVisible: false } });
+    assert.equal((await propose('2031-06-02', '2031-06-02')).status, 409); // cuadrante oculto
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { collectiveRosterVisible: true } });
+  });
+
+  test('si el cuadrante cambia antes, ya no vale', async () => {
+    await set(carmenId, '2031-06-10', 'Mañana');
+    await set(brunoId, '2031-06-10', 'Tarde');
+    const id = (await propose('2031-06-10', '2031-06-10')).body.id as string;
+    await set(carmenId, '2031-06-10', 'Noche');
+    const res = await act(id, 'accept', bruno);
+    assert.equal(res.status, 409);
+    assert.match(res.body.message, /ha cambiado/);
+    assert.equal(await day('2031-06-10'), 'Noche / Tarde');
+    assert.equal((await act(id, 'decline', bruno)).body.status, 'declined');
+  });
+
+  test('con vacaciones o baja no se cambia, y a quien propone no se le cuenta', async () => {
+    await set(carmenId, '2031-06-20', 'Mañana');
+    await set(brunoId, '2031-06-20', 'Baja médica');
+    await set(brunoId, '2031-06-25', 'Tarde');
+    const res = await propose('2031-06-20', '2031-06-25');
+    assert.equal(res.status, 201); // Carmen lo ve como «Libre»
+    assert.equal(res.body.partnerA, null);
+    const no = await act(res.body.id, 'accept', bruno);
+    assert.equal(no.status, 409);
+    assert.match(no.body.message, /tienes vacaciones u otro permiso/);
+    await set(carmenId, '2031-06-26', 'Vacaciones');
+    await set(brunoId, '2031-06-26', 'Tarde');
+    assert.equal((await propose('2031-06-20', '2031-06-26')).status, 400); // el suyo sí se le dice
+  });
+
+  test('retirar, rechazar y echarse atrás antes del visto bueno', async () => {
+    await settings(true, true);
+    await set(carmenId, '2031-07-01', 'Mañana');
+    await set(brunoId, '2031-07-01', 'Tarde');
+    let id = (await propose('2031-07-01', '2031-07-01')).body.id as string;
+    assert.equal((await act(id, 'cancel', bruno)).status, 404);
+    assert.equal((await act(id, 'cancel', carmen)).body.status, 'cancelled');
+    id = (await propose('2031-07-01', '2031-07-01')).body.id as string;
+    await act(id, 'accept', bruno);
+    assert.equal((await act(id, 'decline', bruno)).body.status, 'declined');
+    id = (await propose('2031-07-01', '2031-07-01')).body.id as string;
+    await act(id, 'accept', bruno);
+    assert.equal((await act(id, 'reject', ana)).body.status, 'rejected');
+    assert.equal(await day('2031-07-01'), 'Mañana / Tarde');
+  });
+
+  test('nadie aprueba los suyos, y los de fuera no los ven', async () => {
+    const id = (await propose('2031-07-01', '2031-07-01')).body.id as string;
+    await act(id, 'accept', bruno);
+    await call('PUT', `/groups/${groupId}/requests/delegation`, { cookie: ana, body: { enabled: true, delegateId: brunoId } });
+    assert.equal((await act(id, 'approve', bruno)).status, 403);
+    await settings(false, true);
+    assert.equal((await act(id, 'approve', ana)).status, 409); // desactivados
+    await settings(true, true);
+    assert.equal((await act(id, 'approve', ana)).body.status, 'done');
+  });
+
+  test('en «mismo turno para todos» también funciona', async () => {
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { rosterMode: 'shared' } });
+    await call('PUT', `/groups/${groupId}/roster/plan/2031-08-01`, { cookie: ana, body: { shiftTypeIds: [types['Mañana']] } });
+    await set(brunoId, '2031-08-01', 'Tarde');
+    const id = (await propose('2031-08-01', '2031-08-01')).body.id as string;
+    await act(id, 'accept', bruno);
+    assert.equal((await act(id, 'approve', ana)).body.status, 'done');
+    assert.equal(await day('2031-08-01'), 'Tarde / Mañana');
+  });
+});

@@ -13,6 +13,8 @@ export interface Group {
   organizationId: string;
   myRole: GroupRole | null;
   settings: GroupSettings;
+  /** Intercambio de turnos activado (R10). Puede faltar con una API anterior. */
+  swapsEnabled?: boolean;
   permissions: {
     invite: boolean; revokeInvitation: boolean; resolveJoinRequests: boolean; grantInvite: boolean;
     viewMembers: boolean; configure: boolean;
@@ -24,6 +26,26 @@ export interface Group {
     /** Aprobar solicitudes (R2): administradores y el responsable delegado. */
     resolveRequests: boolean;
   };
+}
+/** Intercambio de turnos (R10): quien propone da su turno del día A por el del compañero del día B. */
+export interface ShiftSwap {
+  id: string;
+  requesterId: string; requesterName: string;
+  partnerId: string; partnerName: string;
+  dayA: string; dayB: string;
+  /** Turno que tenía cada uno cada día al proponerlo; null, ninguno. */
+  requesterA: string | null; partnerA: string | null; requesterB: string | null; partnerB: string | null;
+  note: string | null;
+  status: 'proposed' | 'accepted' | 'done' | 'declined' | 'rejected' | 'cancelled';
+  resolvedByName: string | null; resolutionNote: string | null;
+}
+export interface SwapSettings { enabled: boolean; needsApproval: boolean }
+export interface SwapsOverview extends SwapSettings {
+  rosterVisible: boolean; canPropose: boolean; canApprove: boolean; canConfigure: boolean;
+  partners: { id: string; name: string }[];
+  mine: ShiftSwap[];
+  /** Para quien aprueba: los que esperan visto bueno y los últimos resueltos. */
+  pending: ShiftSwap[]; recent: ShiftSwap[];
 }
 export interface GroupSettings {
   membersVisibleToWorkers: boolean;   // I9
@@ -302,6 +324,13 @@ export const api = {
     request<{ counts: BalanceCounts }>('PUT', `/groups/${groupId}/balances/settings`, { counts }),
   setAllowance: (groupId: string, userId: string, shiftTypeId: string, year: number, days: number | null) =>
     request<BalanceItem>('PUT', `/groups/${groupId}/balances/${userId}`, { shiftTypeId, year, days }),
+  swaps: (groupId: string) => request<SwapsOverview>('GET', `/groups/${groupId}/swaps`),
+  proposeSwap: (groupId: string, input: { partnerId: string; dayA: string; dayB: string; note?: string }) =>
+    request<ShiftSwap>('POST', `/groups/${groupId}/swaps`, input),
+  swapAction: (groupId: string, swapId: string, action: 'accept' | 'decline' | 'cancel' | 'approve' | 'reject', note?: string) =>
+    request<ShiftSwap>('POST', `/groups/${groupId}/swaps/${swapId}/${action}`, { note: note || undefined }),
+  setSwapSettings: (groupId: string, settings: SwapSettings) =>
+    request<SwapSettings>('PUT', `/groups/${groupId}/swaps/settings`, settings),
   allocation: (groupId: string) => request<AllocationSettings>('GET', `/groups/${groupId}/allocation`),
   setAllocation: (groupId: string, settings: { enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; order: string[][] }) =>
     request<AllocationSettings>('PUT', `/groups/${groupId}/allocation`, settings),

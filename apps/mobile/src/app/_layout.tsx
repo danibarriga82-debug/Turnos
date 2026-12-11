@@ -63,6 +63,8 @@ export default function RootLayout() {
           <Stack.Screen name="group/[groupId]/turnos/[typeId]" options={{ title: 'Turno o ausencia' }} />
           <Stack.Screen name="group/[groupId]/festivos" options={{ title: 'Festivos' }} />
           <Stack.Screen name="group/[groupId]/solicitudes/index" options={{ title: 'Solicitudes' }} />
+          <Stack.Screen name="group/[groupId]/intercambios/index" options={{ title: 'Intercambios de turno' }} />
+          <Stack.Screen name="group/[groupId]/intercambios/nuevo" options={{ title: 'Proponer un intercambio' }} />
           <Stack.Screen name="group/[groupId]/saldos" options={{ title: 'Saldos de días' }} />
           <Stack.Screen name="group/[groupId]/solicitudes/nueva" options={{ title: 'Pedir' }} />
           <Stack.Screen name="group/[groupId]/solicitudes/normas" options={{ title: 'Normas de reparto' }} />
