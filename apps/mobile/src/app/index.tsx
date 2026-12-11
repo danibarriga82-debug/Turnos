@@ -14,6 +14,8 @@ const ROLE_LABEL = { org_admin: 'Administrador', member: 'Miembro' } as const;
 export default function HomeScreen() {
   const router = useRouter();
   const { data: me, error, setError, reload } = useLoad(() => api.me(), []);
+  // Si fallan los avisos, la pantalla de inicio se ve igual.
+  const { data: notifications } = useLoad(() => api.notifications().catch(() => null), []);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -37,6 +39,10 @@ export default function HomeScreen() {
       <Text style={styles.title}>Hola{me ? `, ${me.name}` : ''}</Text>
       {me && <Text style={styles.subtitle}>{me.email}</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
+
+      <ListCard title={notifications?.unread ? `Avisos · ${notifications.unread} sin leer` : 'Avisos'}
+        detail={notifications?.items[0] && !notifications.items[0].read ? notifications.items[0].body : undefined}
+        onPress={() => router.push('/avisos')} />
 
       <Text style={styles.section}>Tus organizaciones</Text>
       {me?.organizations.length === 0 && <Text style={styles.hint}>Aún no perteneces a ninguna organización.</Text>}

@@ -39,11 +39,12 @@ const MODES: { mode: PeriodMode; label: string }[] = [
  * semana, mes o año. El administrador toca una casilla para cambiarla.
  */
 export default function RosterScreen() {
-  const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  // `day`: abrir en esa fecha (desde un aviso, N1).
+  const { groupId, day } = useLocalSearchParams<{ groupId: string; day?: string }>();
   const { data: session } = authClient.useSession();
   const myId = session?.user.id;
   const [mode, setMode] = useState<PeriodMode>('month');
-  const [anchor, setAnchor] = useState(todayKey);
+  const [anchor, setAnchor] = useState(() => (day && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) ? day : todayKey()));
   const [who, setWho] = useState<Who | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   // Día abierto en el calendario del grupo: lista de quién tiene qué.

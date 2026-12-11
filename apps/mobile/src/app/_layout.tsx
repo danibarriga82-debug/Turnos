@@ -50,6 +50,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerBackTitle: 'Atrás' }}>
         <Stack.Protected guard={!!session}>
           <Stack.Screen name="index" options={{ title: 'Turnos' }} />
+          <Stack.Screen name="avisos" options={{ title: 'Avisos' }} />
           <Stack.Screen name="org/[orgId]" options={{ title: 'Organización' }} />
           <Stack.Screen name="group/[groupId]/index" options={{ title: 'Grupo' }} />
           <Stack.Screen name="group/[groupId]/invite" options={{ title: 'Invitar' }} />

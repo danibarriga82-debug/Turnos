@@ -58,6 +58,21 @@ export interface HistoryPage {
   /** Nombre de cada turno o ausencia, también de los retirados. */
   typeNames: Record<string, string>;
 }
+/** Un aviso (N1): de una solicitud, un intercambio o un cambio de cuadrante. */
+export interface AppNotification {
+  id: string;
+  groupId: string;
+  kind: 'request' | 'swap' | 'roster';
+  /** Nombre del grupo. */
+  title: string;
+  body: string;
+  link: 'solicitudes' | 'intercambios' | 'cuadrante';
+  /** En los de cuadrante, el primer día cambiado. */
+  day: string | null;
+  read: boolean;
+  createdAt: string;
+}
+export interface Notifications { unread: number; items: AppNotification[] }
 export interface GroupSettings {
   membersVisibleToWorkers: boolean;   // I9
   collectiveRosterVisible: boolean;   // C5
@@ -283,6 +298,9 @@ const enc = encodeURIComponent;
 
 export const api = {
   me: () => request<Me>('GET', '/me'),
+  notifications: () => request<Notifications>('GET', '/notifications'),
+  /** Sin ids, todos. */
+  readNotifications: (ids?: string[]) => request<Notifications>('POST', '/notifications/read', { ids }),
   createOrganization: (name: string) => request<Organization>('POST', '/organizations', { name }),
   groups: (orgId: string) => request<GroupSummary[]>('GET', `/organizations/${orgId}/groups`),
   createGroup: (orgId: string, name: string) => request<GroupSummary>('POST', `/organizations/${orgId}/groups`, { name }),

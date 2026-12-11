@@ -1454,3 +1454,105 @@ describe('Intercambio de turnos (R10)', () => {
     assert.equal((await call('GET', `/groups/${groupId}/history`)).status, 401);
   });
 });
+
+describe('Avisos (N1)', () => {
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  let brunoId = '';
+  const types: Record<string, string> = {};
+  const set = (userId: string, day: string, ...list: string[]) =>
+    call('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { cookie: ana, body: { shiftTypeIds: list.map((n) => types[n]) } });
+  /** Avisos sin leer de esta persona en este grupo, y los marca como leídos. */
+  const unread = async (cookie: string) => {
+    const items = ((await call('GET', '/notifications', { cookie })).body.items as { groupId: string; read: boolean; kind: string; body: string }[])
+      .filter((n) => n.groupId === groupId && !n.read);
+    await call('POST', '/notifications/read', { cookie, body: {} });
+    return items.map((n) => `${n.kind}: ${n.body}`);
+  };
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con avisos' } })).body.id;
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    for (const cookie of [carmen, bruno]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana });
+    }
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+    brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+    for (const cookie of [ana, carmen, bruno]) await unread(cookie);
+  });
+
+  test('cambios del cuadrante: juntos en un aviso, solo al afectado y no los pasados', async () => {
+    await set(carmenId, '2031-09-01', 'Mañana');
+    await set(carmenId, '2031-09-03', 'Tarde');
+    await set(carmenId, '2020-01-01', 'Tarde');
+    assert.deepEqual(await unread(carmen), ['roster: Han cambiado tus turnos de 2 días, entre el 01/09/2031 y el 03/09/2031.']);
+    assert.deepEqual(await unread(bruno), []);
+    assert.deepEqual(await unread(ana), []);
+    await set(carmenId, '2031-09-01');
+    assert.deepEqual(await unread(carmen), ['roster: Han cambiado tus turnos del 01/09/2031.']);
+  });
+
+  test('«mismo turno para todos»: el turno del grupo avisa a quien no tiene uno propio', async () => {
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { rosterMode: 'shared' } });
+    await set(brunoId, '2031-09-10', 'Noche');
+    await unread(bruno);
+    await call('PUT', `/groups/${groupId}/roster/plan/2031-09-10`, { cookie: ana, body: { shiftTypeIds: [types['Mañana']] } });
+    assert.deepEqual(await unread(carmen), ['roster: Han cambiado tus turnos del 10/09/2031.']);
+    assert.deepEqual(await unread(bruno), []);
+    await call('PATCH', `/groups/${groupId}/settings`, { cookie: ana, body: { rosterMode: 'individual' } });
+  });
+
+  test('solicitud resuelta: un aviso, sin otro de cuadrante', async () => {
+    await call('PATCH', `/groups/${groupId}/shift-types/${types['Vacaciones']}`, { cookie: ana, body: { requestable: true } });
+    const ask = async (from: string, to: string) =>
+      (await call('POST', `/groups/${groupId}/requests`, { cookie: carmen, body: { shiftTypeId: types['Vacaciones'], from, to } })).body.id as string;
+    let id = await ask('2031-10-01', '2031-10-03');
+    await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: ana, body: {} });
+    assert.deepEqual(await unread(carmen), ['request: Te han aprobado Vacaciones del 01/10/2031 al 03/10/2031.']);
+    id = await ask('2031-10-20', '2031-10-20');
+    await call('POST', `/groups/${groupId}/requests/${id}/reject`, { cookie: ana, body: { note: 'Falta gente' } });
+    assert.deepEqual(await unread(carmen), ['request: Te han rechazado Vacaciones el 20/10/2031: «Falta gente».']);
+    assert.deepEqual(await unread(ana), []); // a quien aprueba no le llegan (decisión del usuario)
+  });
+
+  test('intercambios: a quien le toca, en cada paso, sin avisos de cuadrante', async () => {
+    await call('PUT', `/groups/${groupId}/swaps/settings`, { cookie: ana, body: { enabled: true, needsApproval: true } });
+    await set(carmenId, '2031-11-05', 'Mañana');
+    await set(brunoId, '2031-11-05', 'Tarde');
+    await unread(carmen);
+    await unread(bruno);
+    const propose = async () => (await call('POST', `/groups/${groupId}/swaps`,
+      { cookie: carmen, body: { partnerId: brunoId, dayA: '2031-11-05', dayB: '2031-11-05' } })).body.id as string;
+    const act = (id: string, action: string, cookie: string) => call('POST', `/groups/${groupId}/swaps/${id}/${action}`, { cookie, body: {} });
+    let id = await propose();
+    assert.deepEqual(await unread(bruno), ['swap: Carmen te propone un intercambio de turno del 05/11/2031.']);
+    await act(id, 'accept', bruno);
+    assert.deepEqual(await unread(carmen), ['swap: Bruno ha aceptado tu intercambio del 05/11/2031. Falta que lo apruebe un administrador.']);
+    assert.equal((await act(id, 'approve', ana)).body.status, 'done');
+    assert.deepEqual(await unread(carmen), ['swap: Han aprobado tu intercambio con Bruno del 05/11/2031. Ya está en el cuadrante.']);
+    assert.deepEqual(await unread(bruno), ['swap: Han aprobado tu intercambio con Carmen del 05/11/2031. Ya está en el cuadrante.']);
+    id = await propose();
+    await act(id, 'cancel', carmen);
+    assert.deepEqual(await unread(bruno), ['swap: Carmen te propone un intercambio de turno del 05/11/2031.',
+      'swap: Carmen ha retirado el intercambio del 05/11/2031 que te propuso.'].reverse());
+    assert.deepEqual(await unread(carmen), []);
+  });
+
+  test('cada uno solo ve y marca los suyos; borrar el grupo no falla', async () => {
+    await set(carmenId, '2031-12-01', 'Mañana');
+    const mine = (await call('GET', '/notifications', { cookie: carmen })).body;
+    assert.equal(mine.unread, 1);
+    await call('POST', '/notifications/read', { cookie: bruno, body: { ids: [mine.items[0].id] } });
+    assert.equal((await call('GET', '/notifications', { cookie: carmen })).body.unread, 1);
+    assert.ok(!(await call('GET', '/notifications', { cookie: bruno })).body.items.some((n: { id: string }) => n.id === mine.items[0].id));
+    const read = await call('POST', '/notifications/read', { cookie: carmen, body: { ids: [mine.items[0].id] } });
+    assert.equal(read.body.unread, 0);
+    assert.equal((await call('GET', '/notifications')).status, 401);
+    assert.equal((await call('DELETE', `/groups/${groupId}`, { cookie: ana })).status, 200);
+    assert.ok(!(await call('GET', '/notifications', { cookie: carmen })).body.items.some((n: { groupId: string }) => n.groupId === groupId));
+  });
+});
