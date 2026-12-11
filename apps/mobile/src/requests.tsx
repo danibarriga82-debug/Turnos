@@ -29,8 +29,8 @@ export function balanceText(b: Omit<BalanceItem, 'shiftTypeId'>, own: boolean): 
 }
 
 /** Tarjeta con lo esencial de una solicitud: qué, cuándo, de quién y en qué estado. */
-export function RequestSummary({ request, type, showName, children }: {
-  request: ShiftRequest; type: ShiftType | undefined; showName: boolean; children?: React.ReactNode;
+export function RequestSummary({ request, type, typeName, showName, children }: {
+  request: ShiftRequest; type: ShiftType | undefined; /** Nombre, si el tipo ya está retirado. */ typeName?: string; showName: boolean; children?: React.ReactNode;
 }) {
   const status = STATUS[request.status];
   return (
@@ -39,7 +39,7 @@ export function RequestSummary({ request, type, showName, children }: {
         {type && <ShiftChip type={type} size={34} />}
         <View style={card.texts}>
           {showName && <Text style={card.name}>{request.userName}</Text>}
-          <Text style={showName ? card.what : card.name}>{type?.name ?? 'Turno o ausencia retirado'}</Text>
+          <Text style={showName ? card.what : card.name}>{type?.name ?? typeName ?? 'Turno o ausencia retirado'}</Text>
           <Text style={card.days}>{requestDays(request)}</Text>
         </View>
         <Text style={[card.status, { color: status.color, backgroundColor: status.background }]}>{status.label}</Text>

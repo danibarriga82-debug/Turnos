@@ -1416,4 +1416,41 @@ describe('Intercambio de turnos (R10)', () => {
     assert.equal((await act(id, 'approve', ana)).body.status, 'done');
     assert.equal(await day('2031-08-01'), 'Tarde / Mañana');
   });
+
+  test('histórico: cada uno lo suyo, quien aprueba todo, con filtros (R11)', async () => {
+    const history = (cookie: string, query = '') => call('GET', `/groups/${groupId}/history${query}`, { cookie });
+    const kinds = (body: { entries: { kind: string }[] }) => body.entries.map((e) => e.kind);
+    await call('PUT', `/groups/${groupId}/requests/delegation`, { cookie: ana, body: { enabled: false, delegateId: brunoId } });
+    await call('PATCH', `/groups/${groupId}/shift-types/${types['Vacaciones']}`, { cookie: ana, body: { requestable: true } });
+    const asked = await call('POST', `/groups/${groupId}/requests`, { cookie: carmen,
+      body: { shiftTypeId: types['Vacaciones'], from: '2032-12-30', to: '2033-01-02' } });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    await call('POST', `/groups/${groupId}/requests/${asked.body.id}/reject`, { cookie: ana, body: { note: 'No puede ser' } });
+
+    // Carmen ve su solicitud (en los dos años que toca) y todos sus intercambios.
+    const mine = (await history(carmen)).body;
+    assert.equal(mine.canSeeAll, false);
+    assert.deepEqual(mine.people, []);
+    assert.deepEqual(mine.years, [2033, 2032, 2031]);
+    assert.equal(mine.entries[0].request.resolutionNote, 'No puede ser');
+    assert.equal(mine.hasMore, false);
+    assert.ok(mine.entries.some((e: { swap?: { status: string } }) => e.swap?.status === 'cancelled'));
+    for (const year of [2032, 2033]) assert.deepEqual(kinds((await history(carmen, `?year=${year}`)).body), ['request']);
+
+    // Bruno no ve la de Carmen, ni pidiéndola.
+    assert.ok(!kinds((await history(bruno)).body).includes('request'));
+    assert.ok(!kinds((await history(bruno, `?userId=${carmenId}`)).body).includes('request'));
+
+    // Ana ve todo, menos las propuestas entre compañeros que no le llegaron.
+    const all = (await history(ana)).body;
+    assert.equal(all.canSeeAll, true);
+    assert.deepEqual(all.people.map((p: { name: string }) => p.name), ['Bruno', 'Carmen']);
+    assert.ok(!all.entries.some((e: { swap?: { status: string } }) => ['proposed', 'declined', 'cancelled'].includes(e.swap?.status ?? '')));
+    const rejected = (await history(ana, '?status=rejected')).body;
+    assert.deepEqual(kinds(rejected).sort(), ['request', 'swap']);
+    assert.ok(!kinds((await history(ana, `?userId=${brunoId}`)).body).includes('request'));
+    assert.equal((await history(ana, '?offset=1')).body.entries.length, all.entries.length - 1);
+    assert.equal((await history(ana, '?status=otro')).status, 400);
+    assert.equal((await call('GET', `/groups/${groupId}/history`)).status, 401);
+  });
 });

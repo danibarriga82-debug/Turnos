@@ -60,7 +60,7 @@ export interface BoardEntry {
   id: string; userId: string; userName: string; shiftTypeId: string | null; from: string; to: string; status: 'pending' | 'approved';
 }
 
-const REQUEST_SELECT = `SELECT r.id, r.user_id AS "userId", u.display_name AS "userName", r.shift_type_id AS "shiftTypeId",
+export const REQUEST_SELECT = `SELECT r.id, r.user_id AS "userId", u.display_name AS "userName", r.shift_type_id AS "shiftTypeId",
   to_char(r.start_day, 'YYYY-MM-DD') AS "from", to_char(r.end_day, 'YYYY-MM-DD') AS "to", r.note, r.status,
   r.created_at AS "createdAt", r.resolved_at AS "resolvedAt", rb.display_name AS "resolvedByName", r.resolution_note AS "resolutionNote"
   FROM shift_requests r

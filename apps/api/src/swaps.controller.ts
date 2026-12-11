@@ -33,7 +33,7 @@ export interface ShiftSwap {
   resolutionNote: string | null;
 }
 
-const SELECT = `SELECT s.id, s.requester_id AS "requesterId", ur.display_name AS "requesterName",
+export const SWAP_SELECT = `SELECT s.id, s.requester_id AS "requesterId", ur.display_name AS "requesterName",
   s.partner_id AS "partnerId", up.display_name AS "partnerName",
   to_char(s.day_a, 'YYYY-MM-DD') AS "dayA", to_char(s.day_b, 'YYYY-MM-DD') AS "dayB",
   s.requester_a AS "requesterA", s.partner_a AS "partnerA", s.requester_b AS "requesterB", s.partner_b AS "partnerB",
@@ -64,12 +64,12 @@ export class SwapsController {
         WHERE m.group_id = $1 AND m.left_at IS NULL AND m.access_mode = 'requests' AND m.user_id <> app.current_user_id()
         ORDER BY lower(u.display_name)`, [groupId]) : [];
     const mine = await this.db.query<ShiftSwap>(
-      `${SELECT} WHERE s.group_id = $1 AND ${IS_MINE}
+      `${SWAP_SELECT} WHERE s.group_id = $1 AND ${IS_MINE}
         ORDER BY s.status IN ('proposed', 'accepted') DESC, s.created_at DESC LIMIT 50`, [groupId]);
     const others = row.canApprove ? await this.db.query<ShiftSwap>(
-      `(${SELECT} WHERE s.group_id = $1 AND NOT ${IS_MINE} AND s.status = 'accepted' ORDER BY s.created_at)
+      `(${SWAP_SELECT} WHERE s.group_id = $1 AND NOT ${IS_MINE} AND s.status = 'accepted' ORDER BY s.created_at)
        UNION ALL
-       (${SELECT} WHERE s.group_id = $1 AND NOT ${IS_MINE} AND s.status IN ('done', 'rejected') ORDER BY s.resolved_at DESC LIMIT 20)`,
+       (${SWAP_SELECT} WHERE s.group_id = $1 AND NOT ${IS_MINE} AND s.status IN ('done', 'rejected') ORDER BY s.resolved_at DESC LIMIT 20)`,
       [groupId]) : [];
     return {
       ...row,
@@ -144,7 +144,7 @@ export class SwapsController {
   }
 
   private async get(groupId: string, swapId: string): Promise<ShiftSwap> {
-    const [row] = await this.db.query<ShiftSwap>(`${SELECT} WHERE s.id = $1 AND s.group_id = $2`, [swapId, groupId]);
+    const [row] = await this.db.query<ShiftSwap>(`${SWAP_SELECT} WHERE s.id = $1 AND s.group_id = $2`, [swapId, groupId]);
     if (!row) throw new NotFoundException('Intercambio no encontrado');
     return row;
   }

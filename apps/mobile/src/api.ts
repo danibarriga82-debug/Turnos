@@ -47,6 +47,17 @@ export interface SwapsOverview extends SwapSettings {
   /** Para quien aprueba: los que esperan visto bueno y los últimos resueltos. */
   pending: ShiftSwap[]; recent: ShiftSwap[];
 }
+/** Histórico de solicitudes e intercambios (R11). */
+export interface HistoryFilter { userId?: string; year?: number; status?: ShiftRequest['status'] }
+export interface HistoryPage {
+  canSeeAll: boolean;
+  entries: ({ kind: 'request'; request: ShiftRequest } | { kind: 'swap'; swap: ShiftSwap })[];
+  hasMore: boolean;
+  years: number[];
+  people: { id: string; name: string }[];
+  /** Nombre de cada turno o ausencia, también de los retirados. */
+  typeNames: Record<string, string>;
+}
 export interface GroupSettings {
   membersVisibleToWorkers: boolean;   // I9
   collectiveRosterVisible: boolean;   // C5
@@ -324,6 +335,13 @@ export const api = {
     request<{ counts: BalanceCounts }>('PUT', `/groups/${groupId}/balances/settings`, { counts }),
   setAllowance: (groupId: string, userId: string, shiftTypeId: string, year: number, days: number | null) =>
     request<BalanceItem>('PUT', `/groups/${groupId}/balances/${userId}`, { shiftTypeId, year, days }),
+  history: (groupId: string, filter: HistoryFilter, offset: number) => {
+    const query = [`offset=${offset}`];
+    if (filter.userId) query.push(`userId=${filter.userId}`);
+    if (filter.year) query.push(`year=${filter.year}`);
+    if (filter.status) query.push(`status=${filter.status}`);
+    return request<HistoryPage>('GET', `/groups/${groupId}/history?${query.join('&')}`);
+  },
   swaps: (groupId: string) => request<SwapsOverview>('GET', `/groups/${groupId}/swaps`),
   proposeSwap: (groupId: string, input: { partnerId: string; dayA: string; dayB: string; note?: string }) =>
     request<ShiftSwap>('POST', `/groups/${groupId}/swaps`, input),

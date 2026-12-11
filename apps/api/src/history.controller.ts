@@ -1,0 +1,93 @@
+import { Controller, Get, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AccessService } from './access.js';
+import { DbService } from './db/db.service.js';
+import { REQUEST_SELECT, type ShiftRequest } from './requests.controller.js';
+import { SWAP_SELECT, type ShiftSwap } from './swaps.controller.js';
+import { ZodPipe } from './validation.js';
+
+const PAGE = 30;
+
+const HistoryQuery = z.object({
+  /** Solo las de esta persona. Sin ella, quien aprueba ve todo el grupo. */
+  userId: z.uuid().optional(),
+  /** Con algún día en ese año. */
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+type HistoryQuery = z.infer<typeof HistoryQuery>;
+
+export type HistoryEntry =
+  | { kind: 'request'; request: ShiftRequest }
+  | { kind: 'swap'; swap: ShiftSwap };
+
+/**
+ * Solicitudes e intercambios del grupo que la persona puede ver, con el mismo
+ * estado para los dos. Cada uno ve los suyos y quien aprueba, los de todos
+ * (RLS); de los intercambios de otros, solo los que llegaron a quien aprueba.
+ */
+const ENTRIES = `SELECT 'request' AS kind, r.id, r.user_id AS user_a, NULL::uuid AS user_b,
+         r.start_day AS from_day, r.end_day AS to_day, r.status, r.created_at
+    FROM shift_requests r WHERE r.group_id = $1
+  UNION ALL
+  SELECT 'swap', s.id, s.requester_id, s.partner_id, least(s.day_a, s.day_b), greatest(s.day_a, s.day_b),
+         CASE s.status WHEN 'proposed' THEN 'pending' WHEN 'accepted' THEN 'pending' WHEN 'done' THEN 'approved'
+                       WHEN 'cancelled' THEN 'cancelled' ELSE 'rejected' END, s.created_at
+    FROM shift_swaps s
+   WHERE s.group_id = $1
+     AND (app.current_user_id() IN (s.requester_id, s.partner_id) OR s.status IN ('accepted', 'done', 'rejected'))`;
+
+/** Histórico de solicitudes e intercambios (R11). */
+@Controller('groups/:groupId/history')
+export class HistoryController {
+  constructor(private readonly db: DbService, private readonly access: AccessService) {}
+
+  @Get()
+  async list(@Param('groupId', ParseUUIDPipe) groupId: string, @Query(new ZodPipe(HistoryQuery)) query: HistoryQuery) {
+    const group = await this.access.group(groupId);
+    const [approver] = await this.db.query<{ ok: boolean }>('SELECT app.can_approve_requests($1) AS ok', [groupId]);
+    const canSeeAll = approver!.ok;
+    if (!canSeeAll && !group.actor.membership?.active) throw new NotFoundException('Grupo no encontrado');
+
+    // Una de más, para saber si quedan.
+    const rows = await this.db.query<{ kind: 'request' | 'swap'; id: string }>(
+      `SELECT kind, id FROM (${ENTRIES}) e
+        WHERE ($2::uuid IS NULL OR $2 IN (user_a, user_b))
+          AND ($3::int IS NULL OR $3 BETWEEN extract(year FROM from_day) AND extract(year FROM to_day))
+          AND ($4::text IS NULL OR status = $4)
+        ORDER BY from_day DESC, created_at DESC, id LIMIT ${PAGE + 1} OFFSET $5`,
+      [groupId, query.userId ?? null, query.year ?? null, query.status ?? null, query.offset]);
+    const page = rows.slice(0, PAGE);
+    const ids = (kind: string) => page.filter((r) => r.kind === kind).map((r) => r.id);
+    const requests = new Map((await this.db.query<ShiftRequest>(
+      `${REQUEST_SELECT} WHERE r.id = ANY ($1::uuid[])`, [ids('request')])).map((r) => [r.id, r]));
+    const swaps = new Map((await this.db.query<ShiftSwap>(
+      `${SWAP_SELECT} WHERE s.id = ANY ($1::uuid[])`, [ids('swap')])).map((s) => [s.id, s]));
+    const entries = page.flatMap((r): HistoryEntry[] => {
+      const request = requests.get(r.id);
+      const swap = swaps.get(r.id);
+      return request ? [{ kind: 'request', request }] : swap ? [{ kind: 'swap', swap }] : [];
+    });
+
+    // Para los filtros: años y personas con algo en el histórico.
+    const years = await this.db.query<{ year: number }>(
+      `SELECT DISTINCT y::int AS year
+         FROM (${ENTRIES}) e, generate_series(extract(year FROM from_day)::int, extract(year FROM to_day)::int) y
+        ORDER BY 1 DESC`, [groupId]);
+    const people = canSeeAll ? await this.db.query<{ id: string; name: string }>(
+      `SELECT u.id, u.display_name AS name FROM users u
+        WHERE u.id IN (SELECT user_a FROM (${ENTRIES}) a UNION SELECT user_b FROM (${ENTRIES}) b)
+        ORDER BY lower(u.display_name)`, [groupId]) : [];
+    // También los turnos y ausencias ya retirados: en el histórico conservan su nombre.
+    const types = await this.db.query<{ id: string; name: string }>('SELECT id, name FROM shift_types WHERE group_id = $1', [groupId]);
+    return {
+      canSeeAll,
+      entries,
+      hasMore: rows.length > PAGE,
+      years: years.map((y) => y.year),
+      people,
+      typeNames: Object.fromEntries(types.map((t) => [t.id, t.name])),
+    };
+  }
+}
