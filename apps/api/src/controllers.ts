@@ -10,6 +10,8 @@ import { z } from 'zod';
 
 const PhotoInput = z.object({ image: z.string().min(100).max(420_000) });
 type PhotoInput = z.infer<typeof PhotoInput>;
+const AdminInput = z.object({ admin: z.boolean() });
+type AdminInput = z.infer<typeof AdminInput>;
 
 @Controller()
 export class HealthController {
@@ -95,6 +97,20 @@ export class OrganizationsController {
     const rows = await this.db.query('DELETE FROM organizations WHERE id = $1 RETURNING id', [orgId]);
     if (rows.length === 0) throw new NotFoundException('Organización no encontrada');
     return { deleted: true };
+  }
+
+  /**
+   * Nombrar a otro administrador de la organización o quitarle el papel (A8).
+   * Siempre queda al menos uno.
+   */
+  @Put(':orgId/admins/:userId')
+  async setAdmin(
+    @Param('orgId', ParseUUIDPipe) orgId: string, @Param('userId', ParseUUIDPipe) userId: string,
+    @Body(new ZodPipe(AdminInput)) body: AdminInput,
+  ) {
+    await this.access.organizationActor(orgId);
+    await this.db.query('SELECT app.set_org_admin($1, $2, $3)', [orgId, userId, body.admin]);
+    return { userId, orgAdmin: body.admin };
   }
 
   @Get(':orgId/groups')

@@ -13,7 +13,14 @@ export interface Profile {
   position: string | null; badgeNumber: string | null; startDate: string | null;
   photo: string | null;
 }
-export interface MemberProfile extends Profile { joinedAt: string; role: GroupRole }
+export interface MemberProfile extends Profile {
+  joinedAt: string;
+  role: GroupRole;
+  /** Para nombrar administradores de la organización (A8). Pueden faltar con una API anterior. */
+  organizationId?: string;
+  orgAdmin?: boolean;
+  canManageOrganization?: boolean;
+}
 export interface GroupSummary { id: string; name: string }
 export interface Group {
   id: string;
@@ -314,6 +321,10 @@ export const api = {
     request<Profile>('PUT', '/me/profile', input),
   setProfilePhoto: (image: string) => request<Profile>('PUT', '/me/photo', { image }),
   removeProfilePhoto: () => request<Profile>('DELETE', '/me/photo'),
+  /** Borrar mi cuenta (A7). No se puede deshacer. */
+  deleteAccount: () => request<null>('DELETE', '/me'),
+  setOrganizationAdmin: (orgId: string, userId: string, admin: boolean) =>
+    request<{ userId: string; orgAdmin: boolean }>('PUT', `/organizations/${orgId}/admins/${userId}`, { admin }),
   memberProfile: (groupId: string, userId: string) => request<MemberProfile>('GET', `/groups/${groupId}/members/${userId}/profile`),
   setOrganizationPhoto: (orgId: string, image: string) => request<{ photo: string | null }>('PUT', `/organizations/${orgId}/photo`, { image }),
   removeOrganizationPhoto: (orgId: string) => request<{ photo: string | null }>('DELETE', `/organizations/${orgId}/photo`),

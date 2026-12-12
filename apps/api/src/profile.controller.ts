@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
@@ -85,6 +85,17 @@ export class ProfileController {
     await this.db.query('DELETE FROM user_photos WHERE user_id = app.current_user_id()');
     return this.get();
   }
+
+  /**
+   * Borrar mi cuenta (A7): se borran los datos personales y se cierran las
+   * sesiones; lo hecho en los grupos queda como «Persona eliminada».
+   * Si es el único administrador de una organización, responde 409.
+   */
+  @Delete()
+  @HttpCode(204)
+  async deleteAccount(): Promise<void> {
+    await this.db.query('SELECT app.delete_my_account()');
+  }
 }
 
 /** El perfil de un miembro: solo para quien lo administra (o él mismo). */
@@ -95,18 +106,27 @@ export class MemberProfileController {
   @Get()
   async get(@Param('groupId', ParseUUIDPipe) groupId: string, @Param('userId', ParseUUIDPipe) userId: string) {
     await this.access.group(groupId);
-    const [row] = await this.db.query<Record<string, unknown> & { allowed: boolean; joinedAt: string; role: string }>(
+    const [row] = await this.db.query<Record<string, unknown> & {
+      allowed: boolean; joinedAt: string; role: string; organizationId: string; orgAdmin: boolean; canManageOrganization: boolean;
+    }>(
       `${PROFILE.replace('FROM users u', `, (u.id = app.current_user_id() OR app.administers_user(u.id)) AS allowed,
-          to_char(m.joined_at, 'YYYY-MM-DD') AS "joinedAt", m.role
-        FROM users u JOIN group_memberships m ON m.user_id = u.id AND m.group_id = $1 AND m.left_at IS NULL`)}
+          to_char(m.joined_at, 'YYYY-MM-DD') AS "joinedAt", m.role,
+          m.organization_id AS "organizationId", (o.role = 'org_admin') AS "orgAdmin",
+          app.is_org_admin(m.organization_id) AS "canManageOrganization"
+        FROM users u JOIN group_memberships m ON m.user_id = u.id AND m.group_id = $1 AND m.left_at IS NULL
+        JOIN organization_memberships o ON o.organization_id = m.organization_id AND o.user_id = u.id`)}
         WHERE u.id = $2`, [groupId, userId]);
     if (!row?.allowed) throw new NotFoundException('Perfil no encontrado');
-    return { ...toProfile(row), joinedAt: row.joinedAt, role: row.role };
+    return {
+      ...toProfile(row), joinedAt: row.joinedAt, role: row.role,
+      // Para nombrar administradores de la organización (A8).
+      organizationId: row.organizationId, orgAdmin: row.orgAdmin, canManageOrganization: row.canManageOrganization,
+    };
   }
 }
 
 function toProfile(row: Record<string, unknown> | undefined): Profile {
   if (!row) throw new NotFoundException('Perfil no encontrado');
-  const { photo, allowed: _allowed, joinedAt: _joined, role: _role, ...rest } = row as Record<string, unknown> & { photo: Buffer | null };
+  const { photo, allowed: _allowed, joinedAt: _joined, role: _role, organizationId: _org, orgAdmin: _orgAdmin, canManageOrganization: _manage, ...rest } = row as Record<string, unknown> & { photo: Buffer | null };
   return { ...(rest as Omit<Profile, 'photo'>), photo: photoUrl(photo) };
 }

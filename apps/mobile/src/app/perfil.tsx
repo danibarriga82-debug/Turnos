@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { showAlert } from '../alert';
 import { api, errorMessage, type Profile } from '../api';
+import { authClient } from '../auth-client';
 import { Avatar } from '../Avatar';
 import { fromSpanishDate, toSpanishDate } from '../calendar';
 import { pickPhoto } from '../photo';
@@ -24,7 +25,7 @@ export default function MyProfileScreen() {
   const [position, setPosition] = useState('');
   const [badge, setBadge] = useState('');
   const [start, setStart] = useState('');
-  const [busy, setBusy] = useState<'save' | 'photo' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'photo' | 'delete' | null>(null);
 
   function fill(p: Profile) {
     setPhoto(p.photo);
@@ -72,6 +73,33 @@ export default function MyProfileScreen() {
     ]);
   }
 
+  /** Borrar la cuenta (A7), tras avisar de lo que se borra y lo que queda. */
+  function confirmDelete() {
+    showAlert(
+      '¿Borrar tu cuenta?',
+      'Se borrarán tu nombre, tu correo, tu foto, tu perfil y tus avisos, y saldrás de todos tus grupos. '
+        + 'Lo que tenías pendiente (solicitudes e intercambios) se anula.\n\n'
+        + 'Tus días en los cuadrantes se quedan para el histórico del grupo, como «Persona eliminada».\n\n'
+        + 'No se puede deshacer.',
+      [{ text: 'Cancelar', style: 'cancel' }, { text: 'Borrar mi cuenta', style: 'destructive', onPress: () => void remove() }],
+    );
+  }
+
+  async function remove() {
+    setBusy('delete');
+    setError(null);
+    try {
+      await api.deleteAccount();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(null);
+      return;
+    }
+    // La sesión ya no existe en el servidor: se borra también del teléfono y
+    // la app vuelve sola a la pantalla de entrar.
+    await authClient.signOut().catch(() => undefined);
+  }
+
   return (
     <Screen>
       {data && (
@@ -101,6 +129,10 @@ export default function MyProfileScreen() {
             {busy === 'save' ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Guardar</Text>}
           </Pressable>
           <Text style={styles.hint}>Tu perfil solo lo ven tú y los administradores de tus grupos y organizaciones.</Text>
+
+          <Pressable style={local.delete} onPress={confirmDelete} disabled={busy !== null} accessibilityRole="button">
+            {busy === 'delete' ? <ActivityIndicator /> : <Text style={[styles.link, styles.danger]}>Borrar mi cuenta</Text>}
+          </Pressable>
         </>
       )}
       {error && <Text style={styles.error}>{error}</Text>}
@@ -113,4 +145,5 @@ const local = StyleSheet.create({
   center: { textAlign: 'center' },
   label: { fontSize: 15, fontWeight: '600', marginTop: 8 },
   save: { marginTop: 12 },
+  delete: { marginTop: 32 },
 });

@@ -1618,3 +1618,87 @@ describe('Perfil y fotos (U1, U2)', () => {
     await call('PUT', '/me/profile', { cookie: carmen, body: { name: 'Carmen' } });
   });
 });
+
+describe('Borrar la cuenta y nombrar administradores (A7, A8)', () => {
+  let olga = '';
+  let pablo = '';
+  let org = '';
+  let groupId = '';
+  let olgaId = '';
+  let pabloId = '';
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64');
+  const admin = (userId: string, value: boolean, cookie: string) =>
+    call('PUT', `/organizations/${org}/admins/${userId}`, { cookie, body: { admin: value } });
+
+  before(async () => {
+    olga = await signUp('olga@example.com', 'Olga');
+    pablo = await signUp('pablo@example.com', 'Pablo');
+    org = (await call('POST', '/organizations', { cookie: olga, body: { name: 'Centro de Olga' } })).body.id;
+    groupId = (await call('POST', `/organizations/${org}/groups`, { cookie: olga, body: { name: 'Grupo de Olga' } })).body.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: olga })).body.token as string;
+    for (const cookie of [olga, pablo]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: olga });
+    }
+    olgaId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'olga@example.com'`))[0]![0]!;
+    pabloId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'pablo@example.com'`))[0]![0]!;
+  });
+
+  test('el único administrador no puede borrar su cuenta', async () => {
+    const res = await call('DELETE', '/me', { cookie: olga });
+    assert.equal(res.status, 409);
+    assert.match(res.body.message, /único administrador de «Centro de Olga»/);
+    assert.equal((await call('GET', '/me', { cookie: olga })).status, 200);
+  });
+
+  test('un administrador nombra a otro; siempre queda uno', async () => {
+    assert.notEqual((await admin(olgaId, false, pablo)).status, 200);
+    assert.notEqual((await admin(pabloId, true, bruno)).status, 200);
+    assert.equal((await admin(olgaId, false, olga)).status, 409);
+    const profile = `/groups/${groupId}/members/${pabloId}/profile`;
+    assert.equal((await call('GET', profile, { cookie: olga })).body.orgAdmin, false);
+    assert.equal((await admin(pabloId, true, olga)).status, 200);
+    assert.equal((await call('GET', profile, { cookie: olga })).body.orgAdmin, true);
+    assert.equal((await call('GET', profile, { cookie: olga })).body.canManageOrganization, true);
+    const removed = await admin(olgaId, false, pablo);
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.equal((await admin(pabloId, false, pablo)).status, 409);
+    assert.equal((await admin(olgaId, true, pablo)).status, 200);
+    // Bruno no está en esta organización.
+    const brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+    assert.equal((await admin(brunoId, true, olga)).status, 404);
+  });
+
+  test('al borrar la cuenta se van los datos personales y lo del grupo queda sin nombre', async () => {
+    const typesRes = await call('GET', `/groups/${groupId}/shift-types`, { cookie: olga });
+    assert.equal(typesRes.status, 200, JSON.stringify(typesRes.body));
+    const types = typesRes.body as { id: string; name: string }[];
+    const morning = types.find((t) => t.name === 'Mañana')!.id;
+    assert.equal((await call('PUT', `/groups/${groupId}/roster/${pabloId}/2031-06-02`, { cookie: olga, body: { shiftTypeIds: [morning] } })).status, 200);
+    await call('PUT', '/me/profile', { cookie: pablo, body: { name: 'Pablo Gil', position: 'Celador', badgeNumber: '999' } });
+    await call('PUT', '/me/photo', { cookie: pablo, body: { image: photo } });
+
+    assert.equal((await call('DELETE', '/me', { cookie: pablo })).status, 204);
+    // La sesión ya no vale y no se puede volver a entrar.
+    assert.equal((await call('GET', '/me', { cookie: pablo })).status, 401);
+    const again = await call('POST', '/api/auth/sign-in/email', { body: { email: 'pablo@example.com', password: 'contraseña-de-prueba' } });
+    assert.notEqual(again.status, 200);
+
+    const [user] = await sql(ownerUrl, `SELECT display_name, email, image FROM users WHERE id = '${pabloId}'`);
+    assert.deepEqual(user, ['Persona eliminada', `eliminada-${pabloId}@turnos.invalid`, null]);
+    for (const table of ['profiles', 'user_photos', 'notifications', 'auth_sessions', 'auth_accounts']) {
+      assert.equal((await sql(ownerUrl, `SELECT count(*) FROM ${table} WHERE user_id = '${pabloId}'`))[0]![0], '0', table);
+    }
+    // Ya no es administrador ni está en el grupo, pero su día sigue en el cuadrante.
+    assert.equal((await sql(ownerUrl, `SELECT role FROM organization_memberships WHERE user_id = '${pabloId}'`))[0]![0], 'member');
+    const members = (await call('GET', `/groups/${groupId}/members`, { cookie: olga })).body as { id: string }[];
+    assert.ok(!members.some((m) => m.id === pabloId));
+    const roster = (await call('GET', `/groups/${groupId}/roster?from=2031-06-02&to=2031-06-02`, { cookie: olga })).body.assignments as { userId: string }[];
+    assert.ok(roster.some((a) => a.userId === pabloId));
+
+    // El correo queda libre para una cuenta nueva.
+    await signUp('pablo@example.com', 'Pablo');
+    // Olga vuelve a ser la única administradora: ahora no puede borrar la suya.
+    assert.equal((await call('DELETE', '/me', { cookie: olga })).status, 409);
+  });
+});
