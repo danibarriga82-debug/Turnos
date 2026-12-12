@@ -10,6 +10,9 @@ import { z } from 'zod';
 
 const PhotoInput = z.object({ image: z.string().min(100).max(420_000) });
 type PhotoInput = z.infer<typeof PhotoInput>;
+/** Al crear un grupo: si quien lo crea también trabaja en él (A10; por defecto, sí). */
+const GroupInput = NameInput.extend({ iWork: z.boolean().default(true) });
+type GroupInput = z.infer<typeof GroupInput>;
 const AdminInput = z.object({ admin: z.boolean() });
 type AdminInput = z.infer<typeof AdminInput>;
 
@@ -28,6 +31,9 @@ interface OrganizationRow { id: string; name: string; role: OrganizationRole; ph
 const MY_ORGANIZATIONS = `SELECT o.id, o.name, m.role, ph.photo
     FROM organizations o
     JOIN organization_memberships m ON m.organization_id = o.id AND m.user_id = app.current_user_id()
+    -- Quien ya no está en ningún grupo de la organización deja de verla (A9).
+     AND (m.role = 'org_admin' OR EXISTS (SELECT 1 FROM group_memberships g
+           WHERE g.organization_id = o.id AND g.user_id = m.user_id AND g.left_at IS NULL))
     LEFT JOIN organization_photos ph ON ph.organization_id = o.id
    ORDER BY o.name`;
 const withPhoto = (rows: (Omit<OrganizationRow, 'photo'> & { photo: Buffer | null })[]): OrganizationRow[] =>
@@ -121,11 +127,13 @@ export class OrganizationsController {
   }
 
   @Post(':orgId/groups')
-  async createGroup(@Param('orgId', ParseUUIDPipe) orgId: string, @Body(new ZodPipe(NameInput)) body: NameInput) {
+  async createGroup(@Param('orgId', ParseUUIDPipe) orgId: string, @Body(new ZodPipe(GroupInput)) body: GroupInput) {
     const actor = await this.access.organizationActor(orgId);
     this.access.require(actor, 'group.create', 'Solo el administrador de la organización crea grupos');
     const [group] = await this.db.query<{ id: string; name: string }>(
       'INSERT INTO groups (organization_id, name) VALUES ($1, $2) RETURNING id, name', [orgId, body.name]);
+    // Quien lo crea, por norma general, también trabaja en él (A10).
+    if (body.iWork) await this.db.query('SELECT app.set_i_work($1, true)', [group!.id]);
     return group;
   }
 }

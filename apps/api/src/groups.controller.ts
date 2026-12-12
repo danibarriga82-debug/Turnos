@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
-  Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post,
+  Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService } from './access.js';
@@ -27,6 +27,9 @@ const SettingsInput = z.object({
 type SettingsInput = z.infer<typeof SettingsInput>;
 
 /** Grupos: enlace de invitación, solicitudes para entrar y permiso de invitar, lista de miembros y configuración (decisiones I1 a I12). */
+const WorksInput = z.object({ works: z.boolean() });
+type WorksInput = z.infer<typeof WorksInput>;
+
 @Controller('groups/:groupId')
 export class GroupsController {
   constructor(private readonly db: DbService, private readonly access: AccessService) {}
@@ -36,6 +39,10 @@ export class GroupsController {
   async get(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
     const { actor } = group;
+    // Además de organizar, trabaja en el grupo (A10).
+    const iWork = (await this.db.query<{ works: boolean }>(
+      `SELECT works FROM group_memberships WHERE group_id = $1 AND user_id = app.current_user_id() AND left_at IS NULL`,
+      [groupId]))[0]?.works ?? false;
     return {
       id: group.id,
       name: group.name,
@@ -44,6 +51,9 @@ export class GroupsController {
       organizationPhoto: photoUrl((await this.db.query<{ photo: Buffer }>(
         'SELECT photo FROM organization_photos WHERE organization_id = $1', [group.organizationId]))[0]?.photo),
       myRole: actor.membership?.active ? actor.membership.role : null,
+      // Administra la organización: gestiona el grupo aunque no sea miembro (A2).
+      myOrganizationAdmin: actor.organizationRole === 'org_admin',
+      iWork,
       settings: {
         membersVisibleToWorkers: group.settings.membersVisibleToWorkers,
         collectiveRosterVisible: group.settings.collectiveCalendarVisibleToWorkers,
@@ -61,7 +71,7 @@ export class GroupsController {
         delete: this.access.can(group, 'group.delete'),
         editRoster: this.access.can(group, 'calendar.edit'),
         viewCollectiveRoster: this.access.can(group, 'calendar.view_collective'),
-        createRequest: this.access.can(group, 'request.create'),
+        createRequest: iWork && this.access.can(group, 'request.create'),
         resolveRequests: (await this.db.query<{ ok: boolean }>('SELECT app.can_approve_requests($1) AS ok', [groupId]))[0]?.ok ?? false,
       },
     };
@@ -176,13 +186,37 @@ export class GroupsController {
   async members(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
     this.access.require(group, 'member.view_list', 'El administrador ha ocultado la lista de miembros');
-    const rows = await this.db.query<{ id: string; name: string; email: string; role: string; accessMode: string; canInvite: boolean }>(
-      `SELECT u.id, u.display_name AS name, u.email, gm.role, gm.access_mode AS "accessMode", gm.can_invite AS "canInvite"
+    const rows = await this.db.query<{
+      id: string; name: string; email: string; role: string; organizationAdmin: boolean; accessMode: string; canInvite: boolean;
+    }>(
+      `SELECT u.id, u.display_name AS name, u.email, gm.role, (om.role = 'org_admin') AS "organizationAdmin",
+              gm.access_mode AS "accessMode", gm.can_invite AS "canInvite"
          FROM group_memberships gm JOIN users u ON u.id = gm.user_id
+         JOIN organization_memberships om ON om.organization_id = gm.organization_id AND om.user_id = gm.user_id
         WHERE gm.group_id = $1 AND gm.left_at IS NULL
         ORDER BY u.display_name`, [groupId]);
     if (this.access.can(group, 'invitation.grant')) return rows;
-    return rows.map(({ id, name, role }) => ({ id, name, role }));
+    return rows.map(({ id, name, role, organizationAdmin }) => ({ id, name, role, organizationAdmin }));
+  }
+
+  /** Quien administra elige si también trabaja en el grupo o solo lo organiza (A10). */
+  @Put('me/works')
+  async setIWork(@Param('groupId', ParseUUIDPipe) groupId: string, @Body(new ZodPipe(WorksInput)) body: WorksInput) {
+    await this.access.group(groupId);
+    await this.db.query('SELECT app.set_i_work($1, $2)', [groupId, body.works]);
+    return this.get(groupId);
+  }
+
+  /**
+   * Quitar a una persona del grupo (A9). Lo hecho en el grupo se queda (A4);
+   * lo pendiente se anula. Puede volver con una invitación.
+   */
+  @Delete('members/:userId')
+  async removeMember(@Param('groupId', ParseUUIDPipe) groupId: string, @Param('userId', ParseUUIDPipe) userId: string) {
+    const group = await this.access.group(groupId);
+    this.access.require(group, 'member.remove', 'Solo un administrador quita a personas del grupo');
+    await this.db.query('SELECT app.remove_group_member($1, $2)', [groupId, userId]);
+    return { removed: true };
   }
 
   @Patch('members/:userId')

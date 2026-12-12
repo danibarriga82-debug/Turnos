@@ -107,12 +107,14 @@ export class MemberProfileController {
   async get(@Param('groupId', ParseUUIDPipe) groupId: string, @Param('userId', ParseUUIDPipe) userId: string) {
     await this.access.group(groupId);
     const [row] = await this.db.query<Record<string, unknown> & {
-      allowed: boolean; joinedAt: string; role: string; organizationId: string; orgAdmin: boolean; canManageOrganization: boolean;
+      allowed: boolean; joinedAt: string; role: string; organizationId: string; orgAdmin: boolean; canManageOrganization: boolean; canRemove: boolean;
     }>(
       `${PROFILE.replace('FROM users u', `, (u.id = app.current_user_id() OR app.administers_user(u.id)) AS allowed,
           to_char(m.joined_at, 'YYYY-MM-DD') AS "joinedAt", m.role,
           m.organization_id AS "organizationId", (o.role = 'org_admin') AS "orgAdmin",
-          app.is_org_admin(m.organization_id) AS "canManageOrganization"
+          app.is_org_admin(m.organization_id) AS "canManageOrganization",
+          (u.id <> app.current_user_id() AND app.is_admin_of_group($1)
+            AND (o.role <> 'org_admin' OR app.is_org_admin(m.organization_id))) AS "canRemove"
         FROM users u JOIN group_memberships m ON m.user_id = u.id AND m.group_id = $1 AND m.left_at IS NULL
         JOIN organization_memberships o ON o.organization_id = m.organization_id AND o.user_id = u.id`)}
         WHERE u.id = $2`, [groupId, userId]);
@@ -121,12 +123,14 @@ export class MemberProfileController {
       ...toProfile(row), joinedAt: row.joinedAt, role: row.role,
       // Para nombrar administradores de la organización (A8).
       organizationId: row.organizationId, orgAdmin: row.orgAdmin, canManageOrganization: row.canManageOrganization,
+      // Para quitarla del grupo (A9).
+      canRemove: row.canRemove,
     };
   }
 }
 
 function toProfile(row: Record<string, unknown> | undefined): Profile {
   if (!row) throw new NotFoundException('Perfil no encontrado');
-  const { photo, allowed: _allowed, joinedAt: _joined, role: _role, organizationId: _org, orgAdmin: _orgAdmin, canManageOrganization: _manage, ...rest } = row as Record<string, unknown> & { photo: Buffer | null };
+  const { photo, allowed: _allowed, joinedAt: _joined, role: _role, organizationId: _org, orgAdmin: _orgAdmin, canManageOrganization: _manage, canRemove: _remove, ...rest } = row as Record<string, unknown> & { photo: Buffer | null };
   return { ...(rest as Omit<Profile, 'photo'>), photo: photoUrl(photo) };
 }

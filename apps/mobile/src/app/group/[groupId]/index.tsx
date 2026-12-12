@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
@@ -14,8 +14,23 @@ const ROLE_LABEL = { admin: 'Administrador del grupo', worker: 'Trabajador' } as
 export default function GroupScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const router = useRouter();
-  const { data: group, error, setError } = useLoad(() => api.group(groupId), [groupId]);
+  const { data: group, error, setError, reload } = useLoad(() => api.group(groupId), [groupId]);
   const [deleting, setDeleting] = useState(false);
+  const [switching, setSwitching] = useState(false);
+
+  /** Organizador y trabajador, o solo organizador (A10). */
+  async function setIWork(works: boolean) {
+    setSwitching(true);
+    setError(null);
+    try {
+      await api.setIWork(groupId, works);
+      await reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   /** Borrar el grupo (A5), tras avisar de que no se puede deshacer. */
   function confirmDelete() {
@@ -50,7 +65,19 @@ export default function GroupScreen() {
       {group && (
         <>
           <Text style={styles.title}>{group.name}</Text>
-          <Text style={styles.subtitle}>{group.myRole ? ROLE_LABEL[group.myRole] : 'No perteneces a este grupo'}</Text>
+          <Text style={styles.subtitle}>{group.myOrganizationAdmin ? 'Administrador de la organización' : group.myRole ? ROLE_LABEL[group.myRole] : 'No perteneces a este grupo'}</Text>
+          {group.permissions.configure && group.iWork !== undefined && (
+            <View style={[styles.row, styles.actions]}>
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>También trabajo en este grupo</Text>
+                <Text style={styles.hint}>
+                  {group.iWork ? 'Tienes tu propio cuadrante, como los demás. Desactívalo si solo organizas los turnos.'
+                    : 'Solo organizas: no sales en el cuadrante ni pides días. Actívalo si también trabajas en el grupo.'}
+                </Text>
+              </View>
+              {switching ? <ActivityIndicator /> : <Switch value={group.iWork} onValueChange={(v) => void setIWork(v)} />}
+            </View>
+          )}
 
           {(group.myRole || group.permissions.viewCollectiveRoster) && (
             <Pressable style={styles.button} onPress={() => go('cuadrante')}>

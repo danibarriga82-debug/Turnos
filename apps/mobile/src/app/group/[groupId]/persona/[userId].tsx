@@ -1,6 +1,6 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage } from '../../../../api';
 import { Avatar } from '../../../../Avatar';
@@ -39,6 +39,30 @@ export default function MemberProfileScreen() {
     );
   }
 
+  /** Quitar del grupo (A9), tras avisar de lo que pasa. */
+  function confirmRemove() {
+    if (!p) return;
+    showAlert(
+      `¿Quitar a ${p.name} del grupo?`,
+      'Dejará de ver el grupo al momento. Sus días en el cuadrante, su histórico y sus saldos se quedan. '
+        + 'Sus solicitudes e intercambios pendientes en este grupo se anulan.\n\n'
+        + 'Podrá volver a entrar con una invitación, si un administrador la aprueba.',
+      [{ text: 'Cancelar', style: 'cancel' }, { text: 'Quitar del grupo', style: 'destructive', onPress: () => void remove() }],
+    );
+  }
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.removeMember(groupId, userId);
+      router.back(); // vuelve a la lista de miembros, que se recarga
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
+
   if (!p && !error) return <View style={styles.center}><ActivityIndicator /></View>;
 
   const row = (label: string, value: string | null) => (
@@ -57,7 +81,7 @@ export default function MemberProfileScreen() {
           <View style={local.top}>
             <Avatar photo={p.photo} name={p.name} size={112} />
             <Text style={styles.title}>{p.name}</Text>
-            <Text style={styles.hint}>{p.role === 'admin' ? 'Administrador' : 'Trabajador'} · {p.email}</Text>
+            <Text style={styles.hint}>{p.orgAdmin ? 'Administrador de la organización' : p.role === 'admin' ? 'Administrador' : 'Trabajador'} · {p.email}</Text>
           </View>
           {row('Puesto o categoría', p.position)}
           {row('Número de carnet profesional', p.badgeNumber)}
@@ -73,6 +97,11 @@ export default function MemberProfileScreen() {
               {busy ? <ActivityIndicator /> : <Switch value={p.orgAdmin === true} onValueChange={toggleOrgAdmin} />}
             </View>
           )}
+          {p.canRemove && (
+            <Pressable style={local.remove} onPress={confirmRemove} disabled={busy} accessibilityRole="button">
+              <Text style={[styles.link, styles.danger]}>Quitar del grupo</Text>
+            </Pressable>
+          )}
         </>
       )}
     </Screen>
@@ -83,4 +112,5 @@ const local = StyleSheet.create({
   top: { alignItems: 'center', gap: 6, marginBottom: 8 },
   empty: { color: '#999' },
   admin: { marginTop: 16 },
+  remove: { marginTop: 32 },
 });

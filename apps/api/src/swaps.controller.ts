@@ -58,10 +58,14 @@ export class SwapsController {
               collective_roster_visible AS "rosterVisible", app.can_approve_requests(id) AS "canApprove"
          FROM groups WHERE id = $1`, [groupId]);
     if (!row || (!group.actor.membership?.active && !row.canApprove)) throw new NotFoundException('Grupo no encontrado');
-    const canPropose = row.enabled && row.rosterVisible && this.access.can(group, 'request.create');
+    // Quien solo organiza el grupo no hace intercambios (A10).
+    const works = (await this.db.query<{ works: boolean }>(
+      'SELECT works FROM group_memberships WHERE group_id = $1 AND user_id = app.current_user_id() AND left_at IS NULL',
+      [groupId]))[0]?.works ?? false;
+    const canPropose = row.enabled && row.rosterVisible && works && this.access.can(group, 'request.create');
     const partners = canPropose ? await this.db.query<{ id: string; name: string }>(
       `SELECT u.id, u.display_name AS name FROM group_memberships m JOIN users u ON u.id = m.user_id
-        WHERE m.group_id = $1 AND m.left_at IS NULL AND m.access_mode = 'requests' AND m.user_id <> app.current_user_id()
+        WHERE m.group_id = $1 AND m.left_at IS NULL AND m.works AND m.access_mode = 'requests' AND m.user_id <> app.current_user_id()
         ORDER BY lower(u.display_name)`, [groupId]) : [];
     const mine = await this.db.query<ShiftSwap>(
       `${SWAP_SELECT} WHERE s.group_id = $1 AND ${IS_MINE}

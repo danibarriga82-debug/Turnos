@@ -20,6 +20,8 @@ export interface MemberProfile extends Profile {
   organizationId?: string;
   orgAdmin?: boolean;
   canManageOrganization?: boolean;
+  /** Quien mira puede quitarla del grupo (A9). */
+  canRemove?: boolean;
 }
 export interface GroupSummary { id: string; name: string }
 export interface Group {
@@ -29,6 +31,10 @@ export interface Group {
   /** Foto de la organización (U2). Puede faltar con una API anterior. */
   organizationPhoto?: string | null;
   myRole: GroupRole | null;
+  /** Administra la organización del grupo. Puede faltar con una API anterior. */
+  myOrganizationAdmin?: boolean;
+  /** Además de organizar, trabaja en el grupo (A10). Puede faltar con una API anterior. */
+  iWork?: boolean;
   settings: GroupSettings;
   /** Intercambio de turnos activado (R10). Puede faltar con una API anterior. */
   swapsEnabled?: boolean;
@@ -111,7 +117,7 @@ export interface InvitationPreview {
 }
 export interface JoinRequest { id: string; userId: string; name: string; email: string; createdAt: string }
 /** Correo, modalidad y permiso de invitar solo llegan a los administradores. */
-export interface Member { id: string; name: string; role: GroupRole; email?: string; accessMode?: string; canInvite?: boolean }
+export interface Member { id: string; name: string; role: GroupRole; organizationAdmin?: boolean; email?: string; accessMode?: string; canInvite?: boolean }
 
 /** Tipo de turno o de ausencia de un grupo (B1, T1, T2). */
 export interface ShiftType {
@@ -323,6 +329,8 @@ export const api = {
   removeProfilePhoto: () => request<Profile>('DELETE', '/me/photo'),
   /** Borrar mi cuenta (A7). No se puede deshacer. */
   deleteAccount: () => request<null>('DELETE', '/me'),
+  /** Quitar a una persona del grupo (A9). */
+  removeMember: (groupId: string, userId: string) => request<{ removed: boolean }>('DELETE', `/groups/${groupId}/members/${userId}`),
   setOrganizationAdmin: (orgId: string, userId: string, admin: boolean) =>
     request<{ userId: string; orgAdmin: boolean }>('PUT', `/organizations/${orgId}/admins/${userId}`, { admin }),
   memberProfile: (groupId: string, userId: string) => request<MemberProfile>('GET', `/groups/${groupId}/members/${userId}/profile`),
@@ -342,6 +350,8 @@ export const api = {
   joinRequests: (groupId: string) => request<JoinRequest[]>('GET', `/groups/${groupId}/join-requests`),
   resolveJoinRequest: (groupId: string, requestId: string, approve: boolean) =>
     request<{ status: string }>('POST', `/groups/${groupId}/join-requests/${requestId}/${approve ? 'approve' : 'reject'}`),
+  /** Quien administra: también trabaja en el grupo o solo lo organiza (A10). */
+  setIWork: (groupId: string, works: boolean) => request<Group>('PUT', `/groups/${groupId}/me/works`, { works }),
   updateGroupSettings: (groupId: string, settings: Partial<GroupSettings>) =>
     request<GroupSettings>('PATCH', `/groups/${groupId}/settings`, settings),
   members: (groupId: string) => request<Member[]>('GET', `/groups/${groupId}/members`),

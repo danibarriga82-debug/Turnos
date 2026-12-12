@@ -156,11 +156,11 @@ describe('Aislamiento por organización', () => {
   test('otra persona no ve la organización ni sus grupos', async () => {
     assert.deepEqual((await call('GET', '/organizations', { cookie: bruno })).body, []);
     assert.equal((await call('GET', `/organizations/${orgA}/groups`, { cookie: bruno })).status, 404);
-    assert.equal((await call('POST', `/organizations/${orgA}/groups`, { cookie: bruno, body: { name: 'Intruso' } })).status, 404);
+    assert.equal((await call('POST', `/organizations/${orgA}/groups`, { cookie: bruno, body: { name: 'Intruso', iWork: false } })).status, 404);
   });
 
   test('el administrador de organización crea y ve grupos', async () => {
-    const group = await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo 1' } });
+    const group = await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo 1', iWork: false } });
     assert.equal(group.status, 201);
     assert.equal(group.body.name, 'Grupo 1');
     assert.deepEqual((await call('GET', `/organizations/${orgA}/groups`, { cookie: ana })).body, [group.body]);
@@ -170,7 +170,7 @@ describe('Aislamiento por organización', () => {
     await sql(ownerUrl, `INSERT INTO organization_memberships (organization_id, user_id, role)
                          SELECT ${literal(orgA)}, id, 'member' FROM users WHERE email = 'bruno@example.com'`);
     assert.equal((await call('GET', `/organizations/${orgA}/groups`, { cookie: bruno })).body.length, 1);
-    assert.equal((await call('POST', `/organizations/${orgA}/groups`, { cookie: bruno, body: { name: 'Mío' } })).status, 403);
+    assert.equal((await call('POST', `/organizations/${orgA}/groups`, { cookie: bruno, body: { name: 'Mío', iWork: false } })).status, 403);
   });
 
   test('los nombres se validan', async () => {
@@ -284,7 +284,10 @@ describe('Lista de miembros (I9)', () => {
     const list = await call('GET', `/groups/${groupId}/members`, { cookie: carmen });
     assert.equal(list.status, 200);
     assert.deepEqual(list.body.map((m: { name: string; role: string }) => [m.name, m.role]), [['Carmen', 'worker']], 'Ana administra la organización, no es miembro del grupo');
-    assert.deepEqual(Object.keys(list.body[0]).sort(), ['id', 'name', 'role']);
+    assert.deepEqual(Object.keys(list.body[0]).sort(), ['id', 'name', 'organizationAdmin', 'role']);
+    assert.equal(list.body[0].organizationAdmin, false);
+    assert.equal(group.body.myOrganizationAdmin, false);
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: ana })).body.myOrganizationAdmin, true);
   });
 
   test('quien no está en el grupo no la ve', async () => {
@@ -600,7 +603,7 @@ describe('Organizar el cuadrante sin empleados (O1 a O5)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo nuevo' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo nuevo', iWork: false } })).body.id;
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
   });
@@ -828,7 +831,7 @@ describe('Descansos y horas (B2) y abreviaturas (V3)', () => {
 describe('Borrar un grupo (A5)', () => {
   test('solo el administrador de la organización; se borra con todo lo suyo', async () => {
     const carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    const groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Para borrar' } })).body.id as string;
+    const groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Para borrar', iWork: false } })).body.id as string;
     const types: Record<string, string> = {};
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     // Con datos: turno del grupo, un ficticio con un día, un festivo local y el enlace de invitación.
@@ -858,7 +861,7 @@ describe('Borrar una organización (A6)', () => {
   test('solo su administrador; se borra con sus miembros, grupos y todo lo de ellos', async () => {
     const carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
     const orgId = (await call('POST', '/organizations', { cookie: ana, body: { name: 'Organización para borrar' } })).body.id as string;
-    const groupId = (await call('POST', `/organizations/${orgId}/groups`, { cookie: ana, body: { name: 'Grupo' } })).body.id as string;
+    const groupId = (await call('POST', `/organizations/${orgId}/groups`, { cookie: ana, body: { name: 'Grupo', iWork: false } })).body.id as string;
     const types: Record<string, string> = {};
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     assert.equal((await call('PUT', `/groups/${groupId}/roster/plan/2027-06-01`, { cookie: ana, body: { shiftTypeIds: [types['Mañana']] } })).status, 200);
@@ -905,7 +908,7 @@ describe('Solicitudes (R1, R2)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con solicitudes' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con solicitudes', iWork: false } })).body.id;
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
     for (const cookie of [carmen, bruno]) {
@@ -1054,7 +1057,7 @@ describe('Saldos (R3, R4)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con saldos' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con saldos', iWork: false } })).body.id;
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
     for (const cookie of [carmen, bruno]) {
@@ -1150,7 +1153,7 @@ describe('Normas de reparto (R8, R9)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con reparto' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con reparto', iWork: false } })).body.id;
     await call('POST', `/groups/${groupId}/shift-types`, { cookie: ana, body: { kind: 'absence', name: 'Formación', color: '#123456', requestable: true } });
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     for (const name of ['Vacaciones', 'Asuntos propios']) {
@@ -1282,7 +1285,7 @@ describe('Intercambio de turnos (R10)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con intercambios' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con intercambios', iWork: false } })).body.id;
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) {
       types[t.name] = t.id;
       names[t.id] = t.name;
@@ -1473,7 +1476,7 @@ describe('Avisos (N1)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con avisos' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con avisos', iWork: false } })).body.id;
     for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
     const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
     for (const cookie of [carmen, bruno]) {
@@ -1565,7 +1568,7 @@ describe('Perfil y fotos (U1, U2)', () => {
 
   before(async () => {
     carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
-    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con perfiles' } })).body.id;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con perfiles', iWork: false } })).body.id;
     const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
     for (const cookie of [carmen, bruno]) {
       const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
@@ -1634,7 +1637,7 @@ describe('Borrar la cuenta y nombrar administradores (A7, A8)', () => {
     olga = await signUp('olga@example.com', 'Olga');
     pablo = await signUp('pablo@example.com', 'Pablo');
     org = (await call('POST', '/organizations', { cookie: olga, body: { name: 'Centro de Olga' } })).body.id;
-    groupId = (await call('POST', `/organizations/${org}/groups`, { cookie: olga, body: { name: 'Grupo de Olga' } })).body.id;
+    groupId = (await call('POST', `/organizations/${org}/groups`, { cookie: olga, body: { name: 'Grupo de Olga', iWork: false } })).body.id;
     const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: olga })).body.token as string;
     for (const cookie of [olga, pablo]) {
       const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
@@ -1700,5 +1703,121 @@ describe('Borrar la cuenta y nombrar administradores (A7, A8)', () => {
     await signUp('pablo@example.com', 'Pablo');
     // Olga vuelve a ser la única administradora: ahora no puede borrar la suya.
     assert.equal((await call('DELETE', '/me', { cookie: olga })).status, 409);
+  });
+});
+
+describe('Quitar a una persona del grupo (A9)', () => {
+  let raquel = '';
+  let sergio = '';
+  let teresa = '';
+  let groupId = '';
+  let org = '';
+  let token = '';
+  const ids: Record<string, string> = {};
+  const join = async (cookie: string) => {
+    const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+    const res = await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: raquel });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  const remove = (userId: string, cookie: string) => call('DELETE', `/groups/${groupId}/members/${userId}`, { cookie });
+
+  before(async () => {
+    raquel = await signUp('raquel@example.com', 'Raquel');
+    sergio = await signUp('sergio@example.com', 'Sergio');
+    teresa = await signUp('teresa@example.com', 'Teresa');
+    org = (await call('POST', '/organizations', { cookie: raquel, body: { name: 'Centro de Raquel' } })).body.id;
+    groupId = (await call('POST', `/organizations/${org}/groups`, { cookie: raquel, body: { name: 'Grupo de Raquel', iWork: false } })).body.id;
+    token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: raquel })).body.token as string;
+    for (const cookie of [raquel, sergio, teresa]) await join(cookie);
+    for (const name of ['raquel', 'sergio', 'teresa']) {
+      ids[name] = (await sql(ownerUrl, `SELECT id FROM users WHERE email = '${name}@example.com'`))[0]![0]!;
+    }
+  });
+
+  test('solo un administrador, y nadie se quita a sí mismo', async () => {
+    assert.equal((await remove(ids.teresa!, sergio)).status, 403);
+    assert.equal((await remove(ids.raquel!, raquel)).status, 409);
+    const profile = (cookie: string, who: string) => call('GET', `/groups/${groupId}/members/${ids[who]}/profile`, { cookie });
+    assert.equal((await profile(raquel, 'sergio')).body.canRemove, true);
+    assert.equal((await profile(raquel, 'raquel')).body.canRemove, false);
+    // Un administrador del grupo no quita a uno de la organización.
+    await sql(ownerUrl, `UPDATE group_memberships SET role = 'admin' WHERE group_id = '${groupId}' AND user_id = '${ids.teresa}'`);
+    assert.equal((await profile(teresa, 'raquel')).body.canRemove, false);
+    assert.equal((await remove(ids.raquel!, teresa)).status, 403);
+    assert.equal((await profile(teresa, 'sergio')).body.canRemove, true);
+  });
+
+  test('deja de ver el grupo; lo hecho se queda y puede volver', async () => {
+    const types = (await call('GET', `/groups/${groupId}/shift-types`, { cookie: raquel })).body as { id: string; name: string }[];
+    const morning = types.find((t) => t.name === 'Mañana')!.id;
+    assert.equal((await call('PUT', `/groups/${groupId}/roster/${ids.sergio}/2031-07-01`, { cookie: raquel, body: { shiftTypeIds: [morning] } })).status, 200);
+
+    assert.equal((await remove(ids.sergio!, teresa)).status, 200);
+    assert.equal((await remove(ids.sergio!, teresa)).status, 404);
+    assert.equal((await call('GET', `/groups/${groupId}/roster?from=2031-07-01&to=2031-07-01`, { cookie: sergio })).status, 403);
+    const orgs = (await call('GET', '/me', { cookie: sergio })).body.organizations as { id: string }[];
+    assert.ok(!orgs.some((o) => o.id === org), 'ya no ve la organización');
+    const members = (await call('GET', `/groups/${groupId}/members`, { cookie: raquel })).body as { id: string }[];
+    assert.ok(!members.some((m) => m.id === ids.sergio));
+    const roster = (await call('GET', `/groups/${groupId}/roster?from=2031-07-01&to=2031-07-01`, { cookie: raquel })).body.assignments as { userId: string }[];
+    assert.ok(roster.some((a) => a.userId === ids.sergio), 'su día sigue en el cuadrante');
+
+    await join(sergio);
+    assert.ok(((await call('GET', '/me', { cookie: sergio })).body.organizations as { id: string }[]).some((o) => o.id === org));
+  });
+});
+
+describe('Organizador y trabajador, o solo organizador (A10)', () => {
+  let uxia = '';
+  let victor = '';
+  let groupId = '';
+  let org = '';
+  let uxiaId = '';
+
+  before(async () => {
+    uxia = await signUp('uxia@example.com', 'Uxía');
+    victor = await signUp('victor@example.com', 'Víctor');
+    org = (await call('POST', '/organizations', { cookie: uxia, body: { name: 'Centro de Uxía' } })).body.id;
+    groupId = (await call('POST', `/organizations/${org}/groups`, { cookie: uxia, body: { name: 'Grupo de Uxía' } })).body.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: uxia })).body.token as string;
+    const requestId = (await call('POST', `/invitations/${token}/join`, { cookie: victor })).body.requestId as string;
+    await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: uxia });
+    uxiaId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'uxia@example.com'`))[0]![0]!;
+  });
+
+  const people = async () => ((await call('GET', `/groups/${groupId}/roster?from=2031-08-01&to=2031-08-01`, { cookie: uxia })).body.members as { name: string }[])
+    .map((m) => m.name);
+
+  test('quien crea el grupo, por norma general, también trabaja en él', async () => {
+    const group = (await call('GET', `/groups/${groupId}`, { cookie: uxia })).body;
+    assert.equal(group.myRole, 'admin');
+    assert.equal(group.iWork, true);
+    assert.equal(group.permissions.createRequest, true);
+    assert.deepEqual(await people(), ['Uxía', 'Víctor']);
+  });
+
+  test('si solo organiza, deja de salir en el cuadrante pero sigue administrando', async () => {
+    assert.equal((await call('PUT', `/groups/${groupId}/me/works`, { cookie: victor, body: { works: false } })).status, 403);
+    const res = await call('PUT', `/groups/${groupId}/me/works`, { cookie: uxia, body: { works: false } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.iWork, false);
+    assert.equal(res.body.permissions.configure, true);
+    assert.equal(res.body.permissions.createRequest, false);
+    assert.deepEqual(await people(), ['Víctor']);
+    await call('PUT', `/groups/${groupId}/swaps/settings`, { cookie: uxia, body: { enabled: true, needsApproval: false } });
+    const swaps = (await call('GET', `/groups/${groupId}/swaps`, { cookie: victor })).body;
+    assert.equal(swaps.canPropose, true);
+    assert.deepEqual(swaps.partners, []);
+    assert.equal((await call('GET', `/groups/${groupId}/swaps`, { cookie: uxia })).body.canPropose, false);
+    assert.equal((await call('PUT', `/groups/${groupId}/me/works`, { cookie: uxia, body: { works: true } })).body.iWork, true);
+    assert.deepEqual(await people(), ['Uxía', 'Víctor']);
+  });
+
+  test('el administrador de la organización que no estaba puede entrar a trabajar', async () => {
+    const other = (await call('POST', `/organizations/${org}/groups`, { cookie: uxia, body: { name: 'Solo organizo', iWork: false } })).body.id;
+    const before = (await call('GET', `/groups/${other}`, { cookie: uxia })).body;
+    assert.deepEqual([before.myRole, before.iWork, before.myOrganizationAdmin], [null, false, true]);
+    const after = (await call('PUT', `/groups/${other}/me/works`, { cookie: uxia, body: { works: true } })).body;
+    assert.deepEqual([after.myRole, after.iWork], ['admin', true]);
   });
 });

@@ -198,7 +198,7 @@ export class AllocationController {
               to_char(p.start_date, 'YYYY-MM-DD') AS "profileDate"
          FROM group_memberships m JOIN users u ON u.id = m.user_id
          LEFT JOIN profiles p ON p.user_id = m.user_id
-        WHERE m.group_id = $1 AND m.left_at IS NULL ORDER BY u.display_name`, [groupId]);
+        WHERE m.group_id = $1 AND m.left_at IS NULL AND m.works ORDER BY u.display_name`, [groupId]);
     return { ...settings!, order, people };
   }
 

@@ -86,7 +86,8 @@ export default function RosterScreen() {
     return <Screen>{header}{error ? <Text style={styles.error}>{error}</Text> : <ActivityIndicator />}</Screen>;
   }
 
-  const isMember = group.myRole !== null;
+  // Quien solo organiza (A10) no tiene cuadrante propio: ve el del grupo.
+  const isMember = group.myRole !== null && group.iWork !== false;
   const canSeeGroup = group.permissions.viewCollectiveRoster;
   const current: Who = who ?? (isMember ? 'mine' : 'group');
   const typeById = new Map(roster.types.map((t) => [t.id, t]));

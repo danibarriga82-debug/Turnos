@@ -54,7 +54,7 @@ export default function MembersScreen() {
               onPress={() => router.push({ pathname: '/group/[groupId]/persona/[userId]', params: { groupId, userId: item.id } })}>
               <Text style={[styles.rowTitle, permissions?.grantInvite && { color: '#1a5cf6' }]}>{item.name}{permissions?.grantInvite ? ' ›' : ''}</Text>
               <Text style={styles.hint}>
-                {item.role === 'admin' ? 'Administrador' : 'Trabajador'}
+                {item.organizationAdmin ? 'Administrador de la organización' : item.role === 'admin' ? 'Administrador' : 'Trabajador'}
                 {item.email ? ` · ${item.email}` : ''}
               </Text>
             </Pressable>

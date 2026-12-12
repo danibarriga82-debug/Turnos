@@ -71,7 +71,7 @@ export class RosterController {
     const members = await this.db.query<{ id: string; name: string }>(
       `SELECT u.id, u.display_name AS name
          FROM group_memberships gm JOIN users u ON u.id = gm.user_id
-        WHERE gm.group_id = $1 AND gm.left_at IS NULL AND ($2 OR gm.user_id = app.current_user_id())
+        WHERE gm.group_id = $1 AND gm.left_at IS NULL AND gm.works AND ($2 OR gm.user_id = app.current_user_id())
         ORDER BY gm.user_id <> app.current_user_id(), lower(u.display_name)`, [groupId, collective]);
     const assignments = await this.db.query<RosterAssignment>(
       `SELECT user_id AS "userId", placeholder_id AS "placeholderId", to_char(day, 'YYYY-MM-DD') AS day,
