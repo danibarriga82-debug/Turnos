@@ -110,7 +110,7 @@ export function rank(
 }
 
 /** Sábados, domingos y festivos del grupo (oficiales de su comunidad y locales) entre dos días. */
-async function weekendCheck(db: DbService, group: GroupContext, from: string, to: string): Promise<(day: string) => boolean> {
+export async function weekendCheck(db: DbService, group: GroupContext, from: string, to: string): Promise<(day: string) => boolean> {
   const local = await db.query<{ day: string }>(
     `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM group_holidays WHERE group_id = $1 AND day BETWEEN $2::date AND $3::date`,
     [group.id, from, to]);

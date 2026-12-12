@@ -44,6 +44,7 @@ export default function RosterScreen() {
   const { groupId, day } = useLocalSearchParams<{ groupId: string; day?: string }>();
   const { data: session } = authClient.useSession();
   const myId = session?.user.id;
+  const router = useRouter();
   const [mode, setMode] = useState<PeriodMode>('month');
   const [anchor, setAnchor] = useState(() => (day && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) ? day : todayKey()));
   const [who, setWho] = useState<Who | null>(null);
@@ -128,6 +129,14 @@ export default function RosterScreen() {
   const restDays = new Set(warningList.filter((w) => w.kind === 'rest').map((w) => `${w.owner}|${w.day}`));
   const restWarn = (key: string, day: string) => restDays.has(`${key}|${day}`);
   const anyRestWarn = (day: string) => rows.some((r) => restWarn(r.id, day));
+  // En «Mi cuadrante», tocar un día enseña quién trabaja ese día (si se puede ver el del grupo);
+  // desde ahí, quien administra cambia el día de cualquiera, también el suyo.
+  const tapMyDay = (day: string) => (canSeeGroup && rows.length > 1 ? setDayList(day) : openDay(myKey!, 'Tú', day));
+  // Histórico de una persona: quien administra, el de cualquiera; cada trabajador, solo el suyo.
+  const openSummary = (key: string) => {
+    if (!key.startsWith('u:') || !(group.permissions.configure || key === myKey)) return null;
+    return () => router.push({ pathname: '/group/[groupId]/resumen/[userId]', params: { groupId, userId: key.slice(2) } });
+  };
   const rowName = (key: string) => (key === myKey ? 'Tú' : rows.find((r) => r.id === key)?.name ?? '—');
 
   return (
@@ -149,14 +158,17 @@ export default function RosterScreen() {
       {error && <Text style={styles.error}>{error}</Text>}
 
       {current === 'mine' && myId && mode === 'week' && (
-        <MyWeek days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)} />
+        <MyWeek days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={tapMyDay} />
       )}
       {current === 'mine' && myId && mode === 'month' && (
-        <MyCalendar days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={(day) => openDay(myKey!, 'Tú', day)}
+        <MyCalendar days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={tapMyDay}
           warn={(day) => restWarn(myKey!, day)} />
       )}
       {current === 'mine' && myId && mode === 'year' && (
         <MyYear days={days} today={today} cell={(day) => cell(myKey!, day)} onPressMonth={openMonth} />
+      )}
+      {current === 'mine' && myKey && (
+        <Pressable onPress={openSummary(myKey)!}><Text style={styles.link}>Ver mi histórico de días librados</Text></Pressable>
       )}
       {current === 'group' && mode === 'month' && (
         <GroupCalendar days={days} today={today} members={rows} cell={cell} onPress={setDayList} warn={anyRestWarn} />
@@ -164,12 +176,15 @@ export default function RosterScreen() {
       {current === 'group' && mode === 'month' && rows.length > 0 && <Text style={styles.section}>Por persona</Text>}
       {current === 'group' && (
         <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'} warn={restWarn}
-          onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} />
+          onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} onPressName={openSummary} />
       )}
 
       <Text style={styles.hint}>
         Los días en blanco son libres.
-        {mode === 'year' ? ' Toca un mes para verlo en grande.' : group.permissions.editRoster ? ' Toca una casilla para cambiarla.' : ''}
+        {mode === 'year' ? ' Toca un mes para verlo en grande.'
+          : current === 'mine' && canSeeGroup && rows.length > 1 ? ' Toca un día para ver quién trabaja.'
+          : group.permissions.editRoster ? ' Toca una casilla para cambiarla.' : ''}
+        {current === 'group' && (group.permissions.configure ? ' Toca un nombre para ver su histórico.' : isMember ? ' Toca «Tú» para ver tu histórico.' : '')}
       </Text>
 
       {usedTypes.length > 0 && (
@@ -207,7 +222,7 @@ export default function RosterScreen() {
 
       {dayList && (
         <DayList
-          day={dayList} members={rows} myId={myKey} cell={cell} canEdit={group.permissions.editRoster}
+          day={dayList} members={rows} myId={myKey} cell={cell} types={roster.types} canEdit={group.permissions.editRoster}
           onClose={() => setDayList(null)}
           onPick={(key, name) => {
             // iOS no abre una hoja mientras otra se está cerrando: se espera a que termine.
@@ -492,8 +507,10 @@ const NAME_WIDTH = 92;
  * Tabla del grupo: una fila por persona y una columna por día. En el año
  * (compact) las casillas son finas, sin letras, y se toca el mes para abrirlo.
  */
-function GroupTable({ days, today, members, myId, cell, compact, fit = false, warn, onPress, onPressMonth }: {
+function GroupTable({ days, today, members, myId, cell, compact, fit = false, warn, onPress, onPressMonth, onPressName }: {
   days: CalendarDay[]; today: string; members: { id: string; name: string }[]; myId?: string;
+  /** Tocar el nombre abre el histórico de esa persona, si se puede ver (null: no se puede). */
+  onPressName: (key: string) => (() => void) | null;
   cell: (userId: string, day: string) => ShiftType[]; compact: boolean;
   /** Semana (V2): las 7 columnas ocupan el ancho de la pantalla, sin desplazarse. */
   fit?: boolean;
@@ -517,9 +534,9 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, wa
         {members.length === 0 && <Text style={[styles.hint, { marginTop: 8 }]}>{EMPTY_GROUP}</Text>}
         {members.map((m) => (
           <View key={m.id} style={[{ flexDirection: 'row', alignItems: 'center' }, m.id === myId && local.mineRow]}>
-            <View style={[local.nameCell, { width: FIT_NAME, height: FIT_ROW }]}>
-              <Text numberOfLines={2} style={[styles.rowTitle, { fontSize: 14 }, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
-            </View>
+            <Pressable disabled={!onPressName(m.id)} onPress={onPressName(m.id) ?? undefined} style={[local.nameCell, { width: FIT_NAME, height: FIT_ROW }]}>
+              <Text numberOfLines={2} style={[styles.rowTitle, { fontSize: 14 }, m.id === myId && local.mineName, !!onPressName(m.id) && local.nameLink]}>{m.id === myId ? 'Tú' : m.name}</Text>
+            </Pressable>
             {days.map((d) => (
               <Pressable key={d.key} style={[local.fitColumn, local.fitCell, { height: FIT_ROW }]}
                 onPress={() => onPress(m.id, m.name, d.key)}>
@@ -538,9 +555,10 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, wa
       <View style={{ width: NAME_WIDTH }}>
         <View style={local.headerCell} />
         {members.map((m) => (
-          <View key={m.id} style={[local.nameCell, compact && { height: COMPACT_ROW }, m.id === myId && local.mineRow]}>
-            <Text numberOfLines={1} style={[styles.rowTitle, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
-          </View>
+          <Pressable key={m.id} disabled={!onPressName(m.id)} onPress={onPressName(m.id) ?? undefined}
+            style={[local.nameCell, compact && { height: COMPACT_ROW }, m.id === myId && local.mineRow]}>
+            <Text numberOfLines={1} style={[styles.rowTitle, m.id === myId && local.mineName, !!onPressName(m.id) && local.nameLink]}>{m.id === myId ? 'Tú' : m.name}</Text>
+          </Pressable>
         ))}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator>
@@ -598,29 +616,55 @@ function GroupCalendar({ days, today, members, cell, onPress, warn }: {
 }
 
 /** Un día del grupo: quién tiene qué. El administrador toca a una persona para cambiar su día. */
-function DayList({ day, members, myId, cell, canEdit, onClose, onPick }: {
+function DayList({ day, members, myId, cell, types, canEdit, onClose, onPick }: {
   day: string; members: { id: string; name: string }[]; myId?: string; cell: (userId: string, day: string) => ShiftType[];
+  /** Los turnos del grupo, en su orden: así salen los bloques. */
+  types: ShiftType[];
   canEdit: boolean; onClose: () => void; onPick: (userId: string, name: string) => void;
 }) {
+  // Quién trabaja ese día, agrupado por turno (en el orden de los turnos), y quién no.
+  const shiftOf = (id: string) => cell(id, day).filter((t) => t.kind === 'shift');
+  const people = members.filter((m) => m.id !== 'plan');
+  const shifts = [...new Map(people.flatMap((m) => shiftOf(m.id)).map((t) => [t.id, t])).values()]
+    .sort((a, b) => types.findIndex((t) => t.id === a.id) - types.findIndex((t) => t.id === b.id));
+  const off = people.filter((m) => shiftOf(m.id).length === 0);
+  const plan = members.find((m) => m.id === 'plan');
+
+  const person = (m: { id: string; name: string }, detail: boolean) => {
+    const types = cell(m.id, day);
+    return (
+      <Pressable key={m.id} style={[styles.row, styles.actions, m.id === myId && local.mineRow]} disabled={!canEdit} onPress={() => onPick(m.id, m.name)}>
+        <Cell types={types} size={34} />
+        <View style={styles.flex}>
+          <Text style={[styles.rowTitle, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
+          {detail && <Text style={styles.hint}>{types.length ? types.map((t) => t.name).join(' + ') : 'Libre'}</Text>}
+        </View>
+        {canEdit && <Text style={local.arrowText}>›</Text>}
+      </Pressable>
+    );
+  };
+
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.title}>{capitalize(dayTitle(day))}</Text>
         <HolidayName day={day} />
         {members.length === 0 && <Text style={styles.hint}>{EMPTY_GROUP}</Text>}
-        {members.map((m) => {
-          const types = cell(m.id, day);
+        {plan && person(plan, true)}
+        {people.length > 0 && (
+          <Text style={styles.section}>{shifts.length ? `Trabajan (${people.length - off.length})` : 'Nadie trabaja este día'}</Text>
+        )}
+        {shifts.map((t) => {
+          const who = people.filter((m) => shiftOf(m.id).some((s) => s.id === t.id));
           return (
-            <Pressable key={m.id} style={[styles.row, styles.actions, m.id === myId && local.mineRow]} disabled={!canEdit} onPress={() => onPick(m.id, m.name)}>
-              <Cell types={types} size={34} />
-              <View style={styles.flex}>
-                <Text style={[styles.rowTitle, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
-                <Text style={styles.hint}>{types.length ? types.map((t) => t.name).join(' + ') : 'Libre'}</Text>
-              </View>
-              {canEdit && <Text style={local.arrowText}>›</Text>}
-            </Pressable>
+            <View key={t.id} style={local.shiftGroup}>
+              <Text style={local.shiftGroupTitle}>{t.name}{t.startsAt && t.endsAt ? ` · ${t.startsAt.slice(0, 5)}–${t.endsAt.slice(0, 5)}` : ''} ({who.length})</Text>
+              {who.map((m) => person(m, cell(m.id, day).length > 1))}
+            </View>
           );
         })}
+        {off.length > 0 && <Text style={styles.section}>No trabajan ({off.length})</Text>}
+        {off.map((m) => person(m, true))}
         <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
       </ScrollView>
     </Modal>
@@ -1012,6 +1056,11 @@ const local = StyleSheet.create({
   mineRow: { backgroundColor: colors.blueSoft },
   mineName: { color: colors.blue, fontWeight: '700', paddingLeft: 4 },
   mineWeekend: { backgroundColor: '#d9e4fd' },
+  // Un nombre que se puede tocar para ver su histórico.
+  nameLink: { textDecorationLine: 'underline' },
+  // La lista de un día: un bloque por turno.
+  shiftGroup: { marginTop: 4 },
+  shiftGroupTitle: { fontSize: 14, fontWeight: '600', color: colors.muted, marginTop: 8 },
   tableCell: { height: CELL, alignItems: 'center', justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   optionOn: { backgroundColor: '#e8effe' },

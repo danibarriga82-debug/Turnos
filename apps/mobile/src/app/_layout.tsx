@@ -84,6 +84,7 @@ export default function RootLayout() {
           <Stack.Screen name="group/[groupId]/intercambios/nuevo" options={{ title: 'Proponer un intercambio' }} />
           <Stack.Screen name="group/[groupId]/historico" options={{ title: 'Histórico' }} />
           <Stack.Screen name="group/[groupId]/saldos" options={{ title: 'Saldos de días' }} />
+          <Stack.Screen name="group/[groupId]/resumen/[userId]" options={{ title: 'Histórico' }} />
           <Stack.Screen name="group/[groupId]/solicitudes/nueva" options={{ title: 'Pedir' }} />
           <Stack.Screen name="group/[groupId]/solicitudes/normas" options={{ title: 'Normas de reparto' }} />
         </Stack.Protected>

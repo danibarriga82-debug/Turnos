@@ -5,6 +5,15 @@ export type OrganizationRole = 'org_admin' | 'member';
 export type GroupRole = 'admin' | 'worker';
 
 /** `photo`: foto de la organización (U2), data URL o null. */
+/** Histórico de una persona un año: días librados de cada tipo y días de cada permiso. */
+export interface MemberSummary {
+  year: number;
+  name: string;
+  /** Como en el reparto: no cuentan «Libre», el saliente de noche ni las ausencias de salud. */
+  daysOff: { night: number; weekendNight: number; weekend: number; other: number };
+  permissions: { shiftTypeId: string; days: number }[];
+}
+
 export interface Organization { id: string; name: string; role: OrganizationRole; photo?: string | null }
 export interface Me { id: string; email: string; name: string; photo?: string | null; organizations: Organization[] }
 /** Perfil de una persona (U1). `photo`: data URL o null. */
@@ -388,6 +397,9 @@ export const api = {
   shiftTypes: (groupId: string) => request<ShiftType[]>('GET', `/groups/${groupId}/shift-types`),
   createShiftType: (groupId: string, input: ShiftTypeInput) =>
     request<ShiftType>('POST', `/groups/${groupId}/shift-types`, input),
+  /** Histórico de una persona un año: lo ve ella y quien administra el grupo. */
+  memberSummary: (groupId: string, userId: string, year: number) =>
+    request<MemberSummary>('GET', `/groups/${groupId}/members/${userId}/summary?year=${year}`),
   balances: (groupId: string, year: number) => request<BalancesOverview>('GET', `/groups/${groupId}/balances?year=${year}`),
   setBalanceCounts: (groupId: string, counts: BalanceCounts) =>
     request<{ counts: BalanceCounts }>('PUT', `/groups/${groupId}/balances/settings`, { counts }),

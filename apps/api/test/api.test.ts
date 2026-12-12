@@ -1821,3 +1821,55 @@ describe('Organizador y trabajador, o solo organizador (A10)', () => {
     assert.deepEqual([after.myRole, after.iWork], ['admin', true]);
   });
 });
+
+describe('Histórico de una persona', () => {
+  let wanda = '';
+  let xavi = '';
+  let groupId = '';
+  let wandaId = '';
+  let xaviId = '';
+  const types: Record<string, string> = {};
+
+  before(async () => {
+    wanda = await signUp('wanda@example.com', 'Wanda');
+    xavi = await signUp('xavi@example.com', 'Xavi');
+    const org = (await call('POST', '/organizations', { cookie: wanda, body: { name: 'Centro de Wanda' } })).body.id;
+    groupId = (await call('POST', `/organizations/${org}/groups`, { cookie: wanda, body: { name: 'Grupo de Wanda' } })).body.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: wanda })).body.token as string;
+    const requestId = (await call('POST', `/invitations/${token}/join`, { cookie: xavi })).body.requestId as string;
+    await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: wanda });
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: wanda })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    wandaId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'wanda@example.com'`))[0]![0]!;
+    xaviId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'xavi@example.com'`))[0]![0]!;
+    const put = (day: string, name: string) =>
+      call('PUT', `/groups/${groupId}/roster/${xaviId}/${day}`, { cookie: wanda, body: { shiftTypeIds: [types[name]] } });
+    await put('2031-03-04', 'Noche'); await put('2031-03-04', 'Vacaciones'); // noche entre semana
+    await put('2031-03-08', 'Noche'); await put('2031-03-08', 'Asuntos propios'); // noche de sábado
+    await put('2031-03-15', 'Vacaciones'); // sábado
+    await put('2031-03-18', 'Vacaciones'); // martes
+    await put('2031-03-20', 'Libre'); // no es un día librado
+    await put('2031-03-21', 'Baja médica'); // la salud no cuenta como librado, pero sí en su permiso
+    await put('2030-12-31', 'Vacaciones'); // otro año
+  });
+
+  const summary = (cookie: string, userId: string, year = 2031) =>
+    call('GET', `/groups/${groupId}/members/${userId}/summary?year=${year}`, { cookie });
+
+  test('cuenta las noches, las noches de fin de semana, los fines de semana y cada permiso', async () => {
+    const res = await summary(wanda, xaviId);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.name, 'Xavi');
+    assert.deepEqual(res.body.daysOff, { night: 1, weekendNight: 1, weekend: 1, other: 1 });
+    const byName = Object.fromEntries(Object.entries(types).map(([name, id]) => [id, name]));
+    assert.deepEqual(Object.fromEntries((res.body.permissions as { shiftTypeId: string; days: number }[]).map((p) => [byName[p.shiftTypeId], p.days])),
+      { 'Vacaciones': 3, 'Asuntos propios': 1, 'Baja médica': 1 });
+    assert.deepEqual((await summary(wanda, xaviId, 2030)).body.daysOff, { night: 0, weekendNight: 0, weekend: 0, other: 1 });
+  });
+
+  test('cada trabajador solo ve el suyo; quien administra, el de todos', async () => {
+    assert.equal((await summary(xavi, xaviId)).status, 200);
+    assert.equal((await summary(xavi, wandaId)).status, 404);
+    assert.equal((await summary(wanda, wandaId)).status, 200);
+    assert.equal((await summary(bruno, xaviId)).status, 404);
+  });
+});
