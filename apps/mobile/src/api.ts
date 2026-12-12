@@ -4,13 +4,23 @@ import { API_URL } from './config';
 export type OrganizationRole = 'org_admin' | 'member';
 export type GroupRole = 'admin' | 'worker';
 
-export interface Organization { id: string; name: string; role: OrganizationRole }
-export interface Me { id: string; email: string; name: string; organizations: Organization[] }
+/** `photo`: foto de la organización (U2), data URL o null. */
+export interface Organization { id: string; name: string; role: OrganizationRole; photo?: string | null }
+export interface Me { id: string; email: string; name: string; photo?: string | null; organizations: Organization[] }
+/** Perfil de una persona (U1). `photo`: data URL o null. */
+export interface Profile {
+  id: string; name: string; email: string;
+  position: string | null; badgeNumber: string | null; startDate: string | null;
+  photo: string | null;
+}
+export interface MemberProfile extends Profile { joinedAt: string; role: GroupRole }
 export interface GroupSummary { id: string; name: string }
 export interface Group {
   id: string;
   name: string;
   organizationId: string;
+  /** Foto de la organización (U2). Puede faltar con una API anterior. */
+  organizationPhoto?: string | null;
   myRole: GroupRole | null;
   settings: GroupSettings;
   /** Intercambio de turnos activado (R10). Puede faltar con una API anterior. */
@@ -197,7 +207,8 @@ export interface AllocationSettings {
   seniorityFirst: boolean;
   /** Permisos que se pueden pedir, por nivel de preferencia; los del mismo nivel valen igual. Las vacaciones, siempre primero. */
   order: { id: string; name: string; vacation: boolean; level: number }[];
-  people: { userId: string; name: string; seniority: string | null; joinedAt: string }[];
+  /** `profileDate`: fecha de ingreso que la persona puso en su perfil (U1). */
+  people: { userId: string; name: string; seniority: string | null; joinedAt: string; profileDate?: string | null }[];
 }
 /** Quién ha pedido días (R7). Sin motivo si es de salud y lo ve un compañero. */
 export interface BoardEntry {
@@ -298,6 +309,14 @@ const enc = encodeURIComponent;
 
 export const api = {
   me: () => request<Me>('GET', '/me'),
+  profile: () => request<Profile>('GET', '/me/profile'),
+  updateProfile: (input: { name: string; position: string | null; badgeNumber: string | null; startDate: string | null }) =>
+    request<Profile>('PUT', '/me/profile', input),
+  setProfilePhoto: (image: string) => request<Profile>('PUT', '/me/photo', { image }),
+  removeProfilePhoto: () => request<Profile>('DELETE', '/me/photo'),
+  memberProfile: (groupId: string, userId: string) => request<MemberProfile>('GET', `/groups/${groupId}/members/${userId}/profile`),
+  setOrganizationPhoto: (orgId: string, image: string) => request<{ photo: string | null }>('PUT', `/organizations/${orgId}/photo`, { image }),
+  removeOrganizationPhoto: (orgId: string) => request<{ photo: string | null }>('DELETE', `/organizations/${orgId}/photo`),
   notifications: () => request<Notifications>('GET', '/notifications'),
   /** Sin ids, todos. */
   readNotifications: (ids?: string[]) => request<Notifications>('POST', '/notifications/read', { ids }),

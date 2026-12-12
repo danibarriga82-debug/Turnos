@@ -1,5 +1,5 @@
-import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Switch, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
@@ -11,6 +11,7 @@ import { Screen } from '../../../Screen';
  */
 export default function MembersScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  const router = useRouter();
   const { data, error, setError, reload } = useLoad(
     async () => {
       const [group, members] = await Promise.all([api.group(groupId), api.members(groupId)]);
@@ -48,13 +49,15 @@ export default function MembersScreen() {
       )}
       {data?.members.map((item) => (
           <View key={item.id} style={[styles.row, styles.actions]}>
-            <View style={styles.flex}>
-              <Text style={styles.rowTitle}>{item.name}</Text>
+            {/* Los administradores abren el perfil de cada persona (U1). */}
+            <Pressable style={styles.flex} disabled={!permissions?.grantInvite} accessibilityRole={permissions?.grantInvite ? 'button' : undefined}
+              onPress={() => router.push({ pathname: '/group/[groupId]/persona/[userId]', params: { groupId, userId: item.id } })}>
+              <Text style={[styles.rowTitle, permissions?.grantInvite && { color: '#1a5cf6' }]}>{item.name}{permissions?.grantInvite ? ' ›' : ''}</Text>
               <Text style={styles.hint}>
                 {item.role === 'admin' ? 'Administrador' : 'Trabajador'}
                 {item.email ? ` · ${item.email}` : ''}
               </Text>
-            </View>
+            </Pressable>
             {permissions?.grantInvite && item.role === 'worker' && (
               <View style={styles.center}>
                 <Switch

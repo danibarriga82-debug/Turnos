@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'react-native';
 import { authClient } from './auth-client';
 import { API_URL } from './config';
 import { styles } from './styles';
@@ -28,7 +28,9 @@ export function SignInForm({ intro }: { intro?: string }) {
 
   return (
     <Screen withHeader={false}>
-      <Text style={styles.title}>Turnos</Text>
+      {/* El icono de la app encima del nombre. */}
+      <Image source={require('../assets/icon.png')} style={{ width: 96, height: 96, borderRadius: 22, alignSelf: 'center' }} accessibilityLabel="Icono de Turnos" />
+      <Text style={[styles.title, { textAlign: 'center' }]}>Turnos</Text>
       {intro && <Text style={styles.subtitle}>{intro}</Text>}
       <Text style={styles.subtitle}>{mode === 'signIn' ? 'Inicia sesión' : 'Crea tu cuenta'}</Text>
 

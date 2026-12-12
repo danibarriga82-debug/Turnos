@@ -1,6 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput } from 'react-native';
+import { Avatar } from '../../Avatar';
+import { forgetOrganizationPhotos, OrgTitle } from '../../OrgTitle';
+import { pickPhoto } from '../../photo';
 import { showAlert } from '../../alert';
 import { api, errorMessage } from '../../api';
 import { styles } from '../../styles';
@@ -14,7 +17,8 @@ export default function OrganizationScreen() {
   const router = useRouter();
   const { data, error, setError, reload } = useLoad(async () => {
     const [me, groups] = await Promise.all([api.me(), api.groups(orgId)]);
-    return { isAdmin: me.organizations.some((o) => o.id === orgId && o.role === 'org_admin'), groups };
+    const org = me.organizations.find((o) => o.id === orgId);
+    return { isAdmin: org?.role === 'org_admin', photo: org?.photo ?? null, orgName: org?.name ?? name ?? '', groups };
   }, [orgId]);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,6 +45,32 @@ export default function OrganizationScreen() {
     }
   }
 
+  /** Foto de la organización (U2): solo su administrador. */
+  function changePhoto() {
+    const run = async (action: () => Promise<unknown>) => {
+      setBusy(true);
+      try {
+        await action();
+        forgetOrganizationPhotos();
+        await reload();
+      } catch (e) {
+        setError(errorMessage(e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    const choose = () => void run(async () => {
+      const image = await pickPhoto();
+      if (image) await api.setOrganizationPhoto(orgId, image);
+    });
+    if (!data?.photo) return choose();
+    showAlert('Foto de la organización', 'La ven todos sus miembros.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Elegir otra foto', onPress: choose },
+      { text: 'Quitar la foto', style: 'destructive', onPress: () => void run(() => api.removeOrganizationPhoto(orgId)) },
+    ]);
+  }
+
   async function createGroup() {
     setBusy(true);
     try {
@@ -56,7 +86,15 @@ export default function OrganizationScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: name ?? 'Organización' }} />
+      <Stack.Screen options={{ title: name ?? 'Organización',
+        headerTitle: ({ children }) => <OrgTitle photo={data?.photo}>{children}</OrgTitle> }} />
+      {data && (data.photo || data.isAdmin) && (
+        <Pressable style={local.photo} disabled={!data.isAdmin || busy} onPress={changePhoto}
+          accessibilityRole={data.isAdmin ? 'button' : undefined} accessibilityLabel="Foto de la organización">
+          <Avatar photo={data.photo} name={data.orgName} size={96} />
+          {data.isAdmin && <Text style={styles.link}>{data.photo ? 'Cambiar la foto de la organización' : 'Poner una foto a la organización'}</Text>}
+        </Pressable>
+      )}
       {error && <Text style={styles.error}>{error}</Text>}
       {!data && !error && <ActivityIndicator />}
 
@@ -81,3 +119,7 @@ export default function OrganizationScreen() {
     </Screen>
   );
 }
+
+const local = StyleSheet.create({
+  photo: { alignItems: 'center', gap: 4 },
+});

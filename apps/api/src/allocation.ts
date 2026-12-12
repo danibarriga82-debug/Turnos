@@ -191,10 +191,13 @@ export class AllocationController {
       `SELECT id, name, system_key IS NOT DISTINCT FROM 'vacation' AS vacation, ${LEVEL} AS level FROM shift_types
         WHERE group_id = $1 AND kind = 'absence' AND archived_at IS NULL AND requestable
         ORDER BY level, sort_order, name`, [groupId]);
-    const people = await this.db.query<{ userId: string; name: string; seniority: string | null; joinedAt: string }>(
+    const people = await this.db.query<{ userId: string; name: string; seniority: string | null; joinedAt: string; profileDate: string | null }>(
       `SELECT m.user_id AS "userId", u.display_name AS name, to_char(m.seniority_date, 'YYYY-MM-DD') AS seniority,
-              to_char(m.joined_at, 'YYYY-MM-DD') AS "joinedAt"
+              to_char(m.joined_at, 'YYYY-MM-DD') AS "joinedAt",
+              -- La fecha de ingreso que la persona puso en su perfil (U1).
+              to_char(p.start_date, 'YYYY-MM-DD') AS "profileDate"
          FROM group_memberships m JOIN users u ON u.id = m.user_id
+         LEFT JOIN profiles p ON p.user_id = m.user_id
         WHERE m.group_id = $1 AND m.left_at IS NULL ORDER BY u.display_name`, [groupId]);
     return { ...settings!, order, people };
   }

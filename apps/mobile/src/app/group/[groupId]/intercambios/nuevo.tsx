@@ -126,7 +126,7 @@ export default function NewSwapScreen() {
 }
 
 const local = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#d8dee6', borderRadius: 10 },
-  optionOn: { borderColor: '#1f6feb', backgroundColor: '#eaf2ff' },
-  change: { color: '#1f6feb', fontSize: 15 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
+  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
+  change: { color: '#1a5cf6', fontSize: 15 },
 });

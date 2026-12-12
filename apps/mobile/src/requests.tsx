@@ -62,7 +62,7 @@ export function RequestSummary({ request, type, typeName, showName, children }: 
 }
 
 const card = StyleSheet.create({
-  box: { borderWidth: 1, borderColor: '#d8dee6', borderRadius: 12, padding: 14, gap: 8, backgroundColor: '#fff' },
+  box: { borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12, padding: 14, gap: 8, backgroundColor: '#fff' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   texts: { flex: 1, gap: 2 },
   name: { fontSize: 16, fontWeight: '600', color: '#111' },

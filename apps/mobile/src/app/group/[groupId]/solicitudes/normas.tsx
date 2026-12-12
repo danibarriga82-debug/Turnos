@@ -194,7 +194,11 @@ export default function AllocationScreen() {
                   <View key={p.userId} style={local.person}>
                     <View style={styles.flex}>
                       <Text style={styles.rowTitle}>{p.name}</Text>
-                      {!p.seniority && <Text style={styles.hint}>Entró el {toSpanishDate(p.joinedAt)}</Text>}
+                      {!p.seniority && (
+                        <Text style={styles.hint}>
+                          {p.profileDate ? `Según su perfil, ingresó el ${toSpanishDate(p.profileDate)}` : `Entró en el grupo el ${toSpanishDate(p.joinedAt)}`}
+                        </Text>
+                      )}
                     </View>
                     <TextInput style={[styles.input, local.date]} value={value} placeholder="DD/MM/AAAA" maxLength={10}
                       keyboardType="numbers-and-punctuation" onChangeText={(text) => setDates({ ...dates, [p.userId]: text })} />
@@ -217,18 +221,18 @@ export default function AllocationScreen() {
 }
 
 const local = StyleSheet.create({
-  level: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#d8dee6', borderRadius: 10 },
+  level: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   question: { fontWeight: '600', marginTop: 4 },
   permits: { gap: 8 },
   permit: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   position: { width: 24, fontSize: 16, fontWeight: '600', color: '#555' },
-  arrow: { fontSize: 18, color: '#1f6feb', paddingHorizontal: 8 },
+  arrow: { fontSize: 18, color: '#1a5cf6', paddingHorizontal: 8 },
   off: { color: '#c5ccd6' },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#d8dee6', borderRadius: 10 },
-  optionOn: { borderColor: '#1f6feb', backgroundColor: '#eaf2ff' },
-  check: { color: '#1f6feb', fontSize: 18, fontWeight: '700' },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
+  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
+  check: { color: '#1a5cf6', fontSize: 18, fontWeight: '700' },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   date: { width: 130, textAlign: 'center' },
-  save: { color: '#1f6feb', fontSize: 15 },
+  save: { color: '#1a5cf6', fontSize: 15 },
 });

@@ -63,7 +63,7 @@ export function SwapCard({ swap, meId, typeName, children }: {
 }
 
 const card = StyleSheet.create({
-  box: { borderWidth: 1, borderColor: '#d8dee6', borderRadius: 12, padding: 12, gap: 8 },
+  box: { borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12, padding: 12, gap: 8 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { flex: 1, fontSize: 16, fontWeight: '600' },
   status: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },

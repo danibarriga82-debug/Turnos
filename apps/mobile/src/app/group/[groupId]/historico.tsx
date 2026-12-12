@@ -107,7 +107,7 @@ const local = StyleSheet.create({
   filter: { gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, borderColor: '#ccd3db', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipOn: { backgroundColor: '#1f6feb', borderColor: '#1f6feb' },
+  chipOn: { backgroundColor: '#1a5cf6', borderColor: '#1a5cf6' },
   chipText: { fontSize: 14, color: '#333' },
   chipTextOn: { color: '#fff', fontWeight: '600' },
   empty: { fontSize: 16, color: '#555', textAlign: 'center', marginTop: 24 },

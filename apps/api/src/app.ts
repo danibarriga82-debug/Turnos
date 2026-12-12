@@ -12,7 +12,11 @@ export async function createApp(
   config: ApiConfig, options: { logger?: false; mailer?: Mailer } = {},
 ): Promise<NestExpressApplication> {
   const { mailer, ...nestOptions } = options;
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config, mailer), nestOptions);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config, mailer), {
+    ...nestOptions,
+    // El lector de JSON se pone abajo, después de Better Auth y con más tamaño.
+    bodyParser: false,
+  });
 
   // Better Auth atiende /api/auth/* (alta, inicio y cierre de sesión...).
   // Se registra antes de que Nest añada su lector de JSON, porque Better Auth
@@ -40,6 +44,9 @@ export async function createApp(
     next();
   });
   http.all('/api/auth/*splat', toNodeHandler(auth));
+  // Hasta 1 MB: las fotos de perfil y de la organización (U1, U2) van dentro, en base64.
+  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
 
   app.enableShutdownHooks();
   return app;

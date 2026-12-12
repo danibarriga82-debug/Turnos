@@ -5,6 +5,7 @@ import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { NotificationBell } from '../../../NotificationBell';
 import { Screen } from '../../../Screen';
 
 const ROLE_LABEL = { admin: 'Administrador del grupo', worker: 'Trabajador' } as const;
@@ -44,7 +45,7 @@ export default function GroupScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: group?.name ?? 'Grupo' }} />
+      <Stack.Screen options={{ title: group?.name ?? 'Grupo', headerRight: () => <NotificationBell /> }} />
       {error && <Text style={styles.error}>{error}</Text>}
       {group && (
         <>

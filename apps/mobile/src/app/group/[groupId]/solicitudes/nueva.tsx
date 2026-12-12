@@ -100,8 +100,8 @@ export default function NewRequestScreen() {
 }
 
 const local = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderWidth: 1, borderColor: '#d8dee6', borderRadius: 10 },
-  optionOn: { borderColor: '#1f6feb', backgroundColor: '#eaf2ff' },
-  check: { color: '#1f6feb', fontSize: 18, fontWeight: '700' },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
+  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
+  check: { color: '#1a5cf6', fontSize: 18, fontWeight: '700' },
   balance: { fontSize: 14, color: '#1b4f9c', marginTop: 8 },
 });

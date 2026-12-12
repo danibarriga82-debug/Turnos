@@ -150,7 +150,7 @@ describe('Aislamiento por organización', () => {
     assert.equal(created.body.role, 'org_admin');
     orgA = created.body.id;
     assert.deepEqual((await call('GET', '/organizations', { cookie: ana })).body,
-      [{ id: orgA, name: 'Organización A', role: 'org_admin' }]);
+      [{ id: orgA, name: 'Organización A', role: 'org_admin', photo: null }]);
   });
 
   test('otra persona no ve la organización ni sus grupos', async () => {
@@ -1554,5 +1554,67 @@ describe('Avisos (N1)', () => {
     assert.equal((await call('GET', '/notifications')).status, 401);
     assert.equal((await call('DELETE', `/groups/${groupId}`, { cookie: ana })).status, 200);
     assert.ok(!(await call('GET', '/notifications', { cookie: carmen })).body.items.some((n: { groupId: string }) => n.groupId === groupId));
+  });
+});
+
+describe('Perfil y fotos (U1, U2)', () => {
+  let carmen = '';
+  let groupId = '';
+  let carmenId = '';
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64');
+
+  before(async () => {
+    carmen = (await call('POST', '/api/auth/sign-in/email', { body: { email: 'carmen@example.com', password: 'contraseña-de-prueba' } })).cookie;
+    groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con perfiles' } })).body.id;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    for (const cookie of [carmen, bruno]) {
+      const requestId = (await call('POST', `/invitations/${token}/join`, { cookie })).body.requestId as string;
+      await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana });
+    }
+    carmenId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'carmen@example.com'`))[0]![0]!;
+  });
+
+  test('cada uno edita su perfil y su foto', async () => {
+    const empty = (await call('GET', '/me/profile', { cookie: carmen })).body;
+    assert.deepEqual({ ...empty, id: undefined }, { id: undefined, name: 'Carmen', email: 'carmen@example.com', position: null, badgeNumber: null, startDate: null, photo: null });
+    const saved = await call('PUT', '/me/profile', { cookie: carmen,
+      body: { name: 'Carmen Ruiz', position: 'Enfermera', badgeNumber: ' 12345 ', startDate: '2015-03-01' } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.badgeNumber, '12345');
+    assert.equal((await call('GET', '/me', { cookie: carmen })).body.name, 'Carmen Ruiz');
+    assert.equal((await call('PUT', '/me/profile', { cookie: carmen, body: { name: '' } })).status, 400);
+    const withPhoto = await call('PUT', '/me/photo', { cookie: carmen, body: { image: photo } });
+    assert.equal(withPhoto.body.photo, `data:image/jpeg;base64,${photo}`);
+    assert.equal((await call('GET', '/me', { cookie: carmen })).body.photo, withPhoto.body.photo);
+    assert.equal((await call('PUT', '/me/photo', { cookie: carmen, body: { image: Buffer.alloc(300, 1).toString('base64') } })).status, 400);
+    // Fotos de hasta 300 KB: el cuerpo de la petición lo admite.
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(290_000, 1)]).toString('base64');
+    assert.equal((await call('PUT', '/me/photo', { cookie: carmen, body: { image: big } })).status, 200);
+    await call('PUT', '/me/photo', { cookie: carmen, body: { image: photo } });
+  });
+
+  test('el perfil de otro solo lo ve quien lo administra', async () => {
+    const path = `/groups/${groupId}/members/${carmenId}/profile`;
+    const seen = (await call('GET', path, { cookie: ana })).body;
+    assert.equal(seen.position, 'Enfermera');
+    assert.equal(seen.photo, `data:image/jpeg;base64,${photo}`);
+    assert.equal((await call('GET', path, { cookie: bruno })).status, 404);
+    assert.equal((await call('GET', path, { cookie: carmen })).status, 200);
+  });
+
+  test('la fecha de ingreso cuenta para la antigüedad si el administrador no pone otra', async () => {
+    const people = (await call('GET', `/groups/${groupId}/allocation`, { cookie: ana })).body.people as { name: string; profileDate: string | null }[];
+    assert.equal(people.find((p) => p.name === 'Carmen Ruiz')?.profileDate, '2015-03-01');
+  });
+
+  test('foto de la organización: la pone su administrador y la ven los miembros', async () => {
+    assert.equal((await call('PUT', `/organizations/${orgA}/photo`, { cookie: carmen, body: { image: photo } })).status, 403);
+    assert.equal((await call('PUT', `/organizations/${orgA}/photo`, { cookie: ana, body: { image: photo } })).status, 200);
+    const mine = (await call('GET', '/me', { cookie: carmen })).body.organizations as { id: string; photo: string | null }[];
+    assert.equal(mine.find((o) => o.id === orgA)?.photo, `data:image/jpeg;base64,${photo}`);
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.organizationPhoto, `data:image/jpeg;base64,${photo}`);
+    assert.equal((await call('DELETE', `/organizations/${orgA}/photo`, { cookie: ana })).status, 200);
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.organizationPhoto, null);
+    await call('PUT', '/me/profile', { cookie: carmen, body: { name: 'Carmen' } });
   });
 });

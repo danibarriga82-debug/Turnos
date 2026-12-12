@@ -1,7 +1,9 @@
+import { colors } from '../theme';
+import { GroupTitle } from '../OrgTitle';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
 
@@ -47,10 +49,24 @@ export default function RootLayout() {
 
   return (
     <>
-      <Stack screenOptions={{ headerBackTitle: 'Atrás' }}>
+      <Stack screenOptions={({ route }) => {
+        // En las pantallas de un grupo, la foto de su organización en la cabecera (U2).
+        const groupId = (route.params as { groupId?: string } | undefined)?.groupId;
+        return {
+          headerBackTitle: 'Atrás',
+          // Cabecera blanca con la línea naranja del icono (opción B).
+          headerTintColor: colors.navy,
+          headerTitleStyle: { color: colors.navy, fontWeight: '600' },
+          headerShadowVisible: false,
+          headerBackground: () => <View style={header.background} />,
+          ...(groupId ? { headerTitle: ({ children }: { children: string }) => <GroupTitle groupId={groupId}>{children}</GroupTitle> } : null),
+        };
+      }}>
         <Stack.Protected guard={!!session}>
           <Stack.Screen name="index" options={{ title: 'Turnos' }} />
           <Stack.Screen name="avisos" options={{ title: 'Avisos' }} />
+          <Stack.Screen name="perfil" options={{ title: 'Mi perfil' }} />
+          <Stack.Screen name="group/[groupId]/persona/[userId]" options={{ title: 'Perfil' }} />
           <Stack.Screen name="org/[orgId]" options={{ title: 'Organización' }} />
           <Stack.Screen name="group/[groupId]/index" options={{ title: 'Grupo' }} />
           <Stack.Screen name="group/[groupId]/invite" options={{ title: 'Invitar' }} />
@@ -81,3 +97,7 @@ export default function RootLayout() {
     </>
   );
 }
+
+const header = StyleSheet.create({
+  background: { flex: 1, backgroundColor: '#fff', borderBottomWidth: 3, borderBottomColor: colors.orange },
+});

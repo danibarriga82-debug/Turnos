@@ -131,9 +131,9 @@ export default function HolidaysScreen() {
 }
 
 const local = StyleSheet.create({
-  arrow: { fontSize: 28, color: '#1f6feb' },
+  arrow: { fontSize: 28, color: '#1a5cf6' },
   yearArrow: { paddingHorizontal: 14 },
   date: { width: 96, color: HOLIDAY_RED, fontWeight: '600' },
-  on: { backgroundColor: '#eaf2ff' },
-  check: { fontSize: 18, color: '#1f6feb', fontWeight: '700' },
+  on: { backgroundColor: '#e8effe' },
+  check: { fontSize: 18, color: '#1a5cf6', fontWeight: '700' },
 });

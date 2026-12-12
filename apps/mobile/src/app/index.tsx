@@ -1,12 +1,14 @@
-import { Link, useRouter } from 'expo-router';
+import { Link, Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api, errorMessage } from '../api';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
 import { ListCard } from '../ListCard';
 import { useLoad } from '../useLoad';
+import { NotificationBell } from '../NotificationBell';
 import { Screen } from '../Screen';
+import { Avatar } from '../Avatar';
 
 const ROLE_LABEL = { org_admin: 'Administrador', member: 'Miembro' } as const;
 
@@ -14,8 +16,6 @@ const ROLE_LABEL = { org_admin: 'Administrador', member: 'Miembro' } as const;
 export default function HomeScreen() {
   const router = useRouter();
   const { data: me, error, setError, reload } = useLoad(() => api.me(), []);
-  // Si fallan los avisos, la pantalla de inicio se ve igual.
-  const { data: notifications } = useLoad(() => api.notifications().catch(() => null), []);
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -36,18 +36,22 @@ export default function HomeScreen() {
 
   return (
     <Screen>
-      <Text style={styles.title}>Hola{me ? `, ${me.name}` : ''}</Text>
-      {me && <Text style={styles.subtitle}>{me.email}</Text>}
+      <Stack.Screen options={{ headerRight: () => <NotificationBell /> }} />
+      {/* Mi perfil (U1): la foto y el saludo llevan a editarlo. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Mi perfil" style={home.me}
+        onPress={() => router.push('/perfil')}>
+        {me && <Avatar photo={me.photo} name={me.name} size={56} />}
+        <View style={styles.flex}>
+          <Text style={styles.title}>Hola{me ? `, ${me.name}` : ''}</Text>
+          <Text style={[styles.link, home.left]}>Mi perfil ›</Text>
+        </View>
+      </Pressable>
       {error && <Text style={styles.error}>{error}</Text>}
-
-      <ListCard title={notifications?.unread ? `Avisos · ${notifications.unread} sin leer` : 'Avisos'}
-        detail={notifications?.items[0] && !notifications.items[0].read ? notifications.items[0].body : undefined}
-        onPress={() => router.push('/avisos')} />
 
       <Text style={styles.section}>Tus organizaciones</Text>
       {me?.organizations.length === 0 && <Text style={styles.hint}>Aún no perteneces a ninguna organización.</Text>}
       {me?.organizations.map((item) => (
-        <ListCard key={item.id} title={item.name} detail={ROLE_LABEL[item.role]}
+        <ListCard key={item.id} title={item.name} detail={ROLE_LABEL[item.role]} photo={item.photo ?? null}
           onPress={() => router.push({ pathname: '/org/[orgId]', params: { orgId: item.id, name: item.name } })} />
       ))}
 
@@ -65,3 +69,8 @@ export default function HomeScreen() {
     </Screen>
   );
 }
+
+const home = StyleSheet.create({
+  left: { textAlign: 'left', marginTop: 2 },
+  me: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 },
+});

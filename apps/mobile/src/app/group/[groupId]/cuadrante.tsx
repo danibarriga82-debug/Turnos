@@ -11,6 +11,7 @@ import {
 import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
 import { Screen } from '../../../Screen';
 import { abbrOf, hoursLabel, textColorOn } from '../../../shift-types';
+import { colors } from '../../../theme';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 
@@ -948,7 +949,7 @@ function RosterSettings({ groupId, settings, onChanged }: { groupId: string; set
 
 const local = StyleSheet.create({
   arrow: { paddingHorizontal: 14, paddingVertical: 4 },
-  arrowText: { fontSize: 28, color: '#1f6feb' },
+  arrowText: { fontSize: 28, color: '#1a5cf6' },
   // Calendario del mes: ocupa casi todo el ancho (se come parte del margen de la pantalla).
   monthGrid: { marginHorizontal: -16 },
   monthRow: { flexDirection: 'row' },
@@ -958,7 +959,8 @@ const local = StyleSheet.create({
   fill: { flex: 1, borderRadius: 6, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   dayBox: { height: 62, margin: 2, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   emptyDay: { backgroundColor: '#f6f7f9' },
-  todayBox: { borderWidth: 3, borderColor: '#111' },
+  // Azul marino: el naranja no se distingue sobre turnos naranjas (Mañana).
+  todayBox: { borderWidth: 3, borderColor: colors.navy },
   boxNumber: { position: 'absolute', top: 3, left: 5, fontSize: 12, fontWeight: '600' },
   warnBadge: { position: 'absolute', top: 3, right: 3, width: 16, height: 16, borderRadius: 8, backgroundColor: '#f57c00',
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fff' },
@@ -976,7 +978,7 @@ const local = StyleSheet.create({
   halfLabel: { fontSize: 14, fontWeight: '700' },
   fitColumn: { flex: 1, alignItems: 'center' },
   periodTitle: { textAlign: 'center', marginTop: 0 },
-  todayText: { color: '#1f6feb', fontWeight: '700' },
+  todayText: { color: colors.orange, fontWeight: '700' },
   weekDayLabel: { width: 32, alignItems: 'center' },
   weekDayNumber: { fontSize: 18, fontWeight: '600', color: '#333' },
   yearGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
@@ -984,9 +986,9 @@ const local = StyleSheet.create({
   miniTitle: { fontSize: 14, fontWeight: '600', textTransform: 'capitalize', marginBottom: 4 },
   miniCell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 1.5 },
   miniDot: { flex: 1, borderRadius: 3 },
-  miniToday: { borderWidth: 2, borderColor: '#111' },
+  miniToday: { borderWidth: 2, borderColor: colors.navy },
   monthHeader: { alignItems: 'flex-start', paddingLeft: 2, borderLeftWidth: 1, borderLeftColor: '#ddd' },
-  monthHeaderText: { fontSize: 12, color: '#1f6feb', textTransform: 'capitalize' },
+  monthHeaderText: { fontSize: 12, color: '#1a5cf6', textTransform: 'capitalize' },
   compactCell: { width: COMPACT, height: COMPACT_ROW, paddingVertical: 3, paddingHorizontal: 0.5 },
   compactBar: { flex: 1, borderRadius: 1 },
   monthStart: { borderLeftWidth: 1, borderLeftColor: '#ddd' },
@@ -1001,12 +1003,12 @@ const local = StyleSheet.create({
   week: { flexDirection: 'row', flexWrap: 'wrap' },
   weekday: { fontSize: 12, color: '#777', textAlign: 'center' },
   dayNumber: { fontSize: 13, color: '#333' },
-  today: { color: '#fff', backgroundColor: '#1f6feb', borderRadius: 10, overflow: 'hidden', paddingHorizontal: 5 },
+  today: { color: '#fff', backgroundColor: colors.orange, borderRadius: 10, overflow: 'hidden', paddingHorizontal: 5 },
   weekend: { backgroundColor: '#f5f6f8' },
   headerCell: { height: 40, justifyContent: 'center', alignItems: 'center' },
   nameCell: { height: CELL, justifyContent: 'center', paddingRight: 6 },
   tableCell: { height: CELL, alignItems: 'center', justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  optionOn: { backgroundColor: '#eaf2ff' },
-  check: { fontSize: 18, color: '#1f6feb', fontWeight: '700' },
+  optionOn: { backgroundColor: '#e8effe' },
+  check: { fontSize: 18, color: '#1a5cf6', fontWeight: '700' },
 });

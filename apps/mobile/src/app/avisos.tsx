@@ -78,10 +78,10 @@ export default function NotificationsScreen() {
 const local = StyleSheet.create({
   empty: { fontSize: 16, color: '#555', textAlign: 'center', marginTop: 24, lineHeight: 22 },
   right: { textAlign: 'right', marginTop: 0 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: '#d8dee6', borderRadius: 12 },
-  unread: { backgroundColor: '#eef5ff', borderColor: '#b9d3fb' },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12 },
+  unread: { backgroundColor: '#e8effe', borderColor: '#b9d3fb' },
   pressed: { opacity: 0.7 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#1f6feb' },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#1a5cf6' },
   group: { fontSize: 13, color: '#666' },
   body: { fontSize: 15, color: '#333', marginTop: 2 },
   bodyUnread: { color: '#111', fontWeight: '600' },

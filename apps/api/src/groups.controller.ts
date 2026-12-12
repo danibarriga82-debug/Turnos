@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
 import { REGIONS, type Region } from './holidays-es.js';
+import { photoUrl } from './profile.controller.js';
 import { ZodPipe } from './validation.js';
 
 const CanInviteInput = z.object({ canInvite: z.boolean() });
@@ -39,6 +40,9 @@ export class GroupsController {
       id: group.id,
       name: group.name,
       organizationId: group.organizationId,
+      // Foto de la organización (U2), para la cabecera de las pantallas del grupo.
+      organizationPhoto: photoUrl((await this.db.query<{ photo: Buffer }>(
+        'SELECT photo FROM organization_photos WHERE organization_id = $1', [group.organizationId]))[0]?.photo),
       myRole: actor.membership?.active ? actor.membership.role : null,
       settings: {
         membersVisibleToWorkers: group.settings.membersVisibleToWorkers,
