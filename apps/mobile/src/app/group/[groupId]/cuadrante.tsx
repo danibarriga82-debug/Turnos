@@ -207,7 +207,7 @@ export default function RosterScreen() {
 
       {dayList && (
         <DayList
-          day={dayList} members={rows} cell={cell} canEdit={group.permissions.editRoster}
+          day={dayList} members={rows} myId={myKey} cell={cell} canEdit={group.permissions.editRoster}
           onClose={() => setDayList(null)}
           onPick={(key, name) => {
             // iOS no abre una hoja mientras otra se está cerrando: se espera a que termine.
@@ -516,9 +516,9 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, wa
         </View>
         {members.length === 0 && <Text style={[styles.hint, { marginTop: 8 }]}>{EMPTY_GROUP}</Text>}
         {members.map((m) => (
-          <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View key={m.id} style={[{ flexDirection: 'row', alignItems: 'center' }, m.id === myId && local.mineRow]}>
             <View style={[local.nameCell, { width: FIT_NAME, height: FIT_ROW }]}>
-              <Text numberOfLines={2} style={[styles.rowTitle, { fontSize: 14 }, m.id === myId && { fontWeight: '700' }]}>{m.name}</Text>
+              <Text numberOfLines={2} style={[styles.rowTitle, { fontSize: 14 }, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
             </View>
             {days.map((d) => (
               <Pressable key={d.key} style={[local.fitColumn, local.fitCell, { height: FIT_ROW }]}
@@ -538,8 +538,8 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, wa
       <View style={{ width: NAME_WIDTH }}>
         <View style={local.headerCell} />
         {members.map((m) => (
-          <View key={m.id} style={[local.nameCell, compact && { height: COMPACT_ROW }]}>
-            <Text numberOfLines={1} style={[styles.rowTitle, m.id === myId && { fontWeight: '700' }]}>{m.name}</Text>
+          <View key={m.id} style={[local.nameCell, compact && { height: COMPACT_ROW }, m.id === myId && local.mineRow]}>
+            <Text numberOfLines={1} style={[styles.rowTitle, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
           </View>
         ))}
       </View>
@@ -565,14 +565,14 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, wa
             </View>
           )}
           {members.map((m) => (
-            <View key={m.id} style={{ flexDirection: 'row' }}>
+            <View key={m.id} style={[{ flexDirection: 'row' }, m.id === myId && local.mineRow]}>
               {days.map((d) => compact ? (
                 <View key={d.key} style={[local.compactCell, d.number === 1 && local.monthStart]}>
                   <View style={[local.compactBar, { backgroundColor: cell(m.id, d.key)[0]?.color ?? (d.weekday >= 5 ? '#eceef1' : '#f6f7f9') },
                     d.key === today && local.miniToday]} />
                 </View>
               ) : (
-                <Pressable key={d.key} style={[local.tableCell, { width }, d.weekday >= 5 && local.weekend]}
+                <Pressable key={d.key} style={[local.tableCell, { width }, d.weekday >= 5 && (m.id === myId ? local.mineWeekend : local.weekend)]}
                   onPress={() => onPress(m.id, m.name, d.key)}>
                   <Cell types={cell(m.id, d.key)} size={CELL - 4} />
                   {warn(m.id, d.key) && <WarnBadge small />}
@@ -598,8 +598,8 @@ function GroupCalendar({ days, today, members, cell, onPress, warn }: {
 }
 
 /** Un día del grupo: quién tiene qué. El administrador toca a una persona para cambiar su día. */
-function DayList({ day, members, cell, canEdit, onClose, onPick }: {
-  day: string; members: { id: string; name: string }[]; cell: (userId: string, day: string) => ShiftType[];
+function DayList({ day, members, myId, cell, canEdit, onClose, onPick }: {
+  day: string; members: { id: string; name: string }[]; myId?: string; cell: (userId: string, day: string) => ShiftType[];
   canEdit: boolean; onClose: () => void; onPick: (userId: string, name: string) => void;
 }) {
   return (
@@ -611,10 +611,10 @@ function DayList({ day, members, cell, canEdit, onClose, onPick }: {
         {members.map((m) => {
           const types = cell(m.id, day);
           return (
-            <Pressable key={m.id} style={[styles.row, styles.actions]} disabled={!canEdit} onPress={() => onPick(m.id, m.name)}>
+            <Pressable key={m.id} style={[styles.row, styles.actions, m.id === myId && local.mineRow]} disabled={!canEdit} onPress={() => onPick(m.id, m.name)}>
               <Cell types={types} size={34} />
               <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{m.name}</Text>
+                <Text style={[styles.rowTitle, m.id === myId && local.mineName]}>{m.id === myId ? 'Tú' : m.name}</Text>
                 <Text style={styles.hint}>{types.length ? types.map((t) => t.name).join(' + ') : 'Libre'}</Text>
               </View>
               {canEdit && <Text style={local.arrowText}>›</Text>}
@@ -1008,6 +1008,10 @@ const local = StyleSheet.create({
   weekend: { backgroundColor: '#f5f6f8' },
   headerCell: { height: 40, justifyContent: 'center', alignItems: 'center' },
   nameCell: { height: CELL, justifyContent: 'center', paddingRight: 6 },
+  // Tu propia fila en el cuadrante del grupo, para encontrarla de un vistazo.
+  mineRow: { backgroundColor: colors.blueSoft },
+  mineName: { color: colors.blue, fontWeight: '700', paddingLeft: 4 },
+  mineWeekend: { backgroundColor: '#d9e4fd' },
   tableCell: { height: CELL, alignItems: 'center', justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   optionOn: { backgroundColor: '#e8effe' },
