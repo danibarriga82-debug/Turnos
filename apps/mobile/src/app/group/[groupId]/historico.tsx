@@ -79,7 +79,7 @@ export default function HistoryScreen() {
           <Text style={styles.hint}>
             {page.canSeeAll ? 'Solicitudes de días libres e intercambios de turno de todo el grupo.' : 'Tus solicitudes de días libres y tus intercambios de turno.'}
           </Text>
-          {page.canSeeAll && page.people.length > 1 && chips('userId', 'Persona', page.people.map((p) => ({ value: p.id, text: p.name })))}
+          {page.canSeeAll && page.people.length > 0 && chips('userId', 'Empleado', page.people.map((p) => ({ value: p.id, text: p.name })))}
           {page.years.length > 1 && chips('year', 'Año', page.years.map((y) => ({ value: y, text: String(y) })))}
           {(page.entries.length > 0 || filtered) && chips('status', 'Resultado', STATUSES.map((s) => ({ value: s, text: STATUS_LABEL[s] })))}
 

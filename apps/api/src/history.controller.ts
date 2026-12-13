@@ -75,9 +75,11 @@ export class HistoryController {
       `SELECT DISTINCT y::int AS year
          FROM (${ENTRIES}) e, generate_series(extract(year FROM from_day)::int, extract(year FROM to_day)::int) y
         ORDER BY 1 DESC`, [groupId]);
+    // Para filtrar por empleado: todos los del grupo, y quienes ya no están pero tienen algo en el histórico.
     const people = canSeeAll ? await this.db.query<{ id: string; name: string }>(
       `SELECT u.id, u.display_name AS name FROM users u
-        WHERE u.id IN (SELECT user_a FROM (${ENTRIES}) a UNION SELECT user_b FROM (${ENTRIES}) b)
+        WHERE u.id IN (SELECT user_a FROM (${ENTRIES}) a UNION SELECT user_b FROM (${ENTRIES}) b
+                       UNION SELECT m.user_id FROM group_memberships m WHERE m.group_id = $1 AND m.left_at IS NULL)
         ORDER BY lower(u.display_name)`, [groupId]) : [];
     // También los turnos y ausencias ya retirados: en el histórico conservan su nombre.
     const types = await this.db.query<{ id: string; name: string }>('SELECT id, name FROM shift_types WHERE group_id = $1', [groupId]);
