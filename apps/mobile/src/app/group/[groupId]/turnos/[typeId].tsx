@@ -30,7 +30,8 @@ export default function ShiftTypeScreen() {
   const [endsAt2, setEndsAt2] = useState('');
   const [isHealth, setIsHealth] = useState(false);
   const [isNight, setIsNight] = useState(false);
-  const [requestable, setRequestable] = useState(false);
+  // Un permiso nuevo, por norma general, se puede pedir.
+  const [requestable, setRequestable] = useState(isNew);
   const [annualDays, setAnnualDays] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -193,7 +194,11 @@ export default function ShiftTypeScreen() {
         <>
           <View style={[styles.actions, { marginTop: 16 }]}>
             <Text style={[styles.rowTitle, styles.flex]}>Es de salud</Text>
-            <Switch value={isHealth} onValueChange={setIsHealth} disabled={current?.fixed && current.isHealth} />
+            <Switch value={isHealth} disabled={current?.fixed && current.isHealth} onValueChange={(v) => {
+              setIsHealth(v);
+              // Una ausencia de salud nueva no se pide: se avisa.
+              if (v && isNew) setRequestable(false);
+            }} />
           </View>
           <Text style={styles.hint}>
             Una ausencia de salud (como una baja médica) es un dato protegido: los compañeros siempre la ven como «Libre».

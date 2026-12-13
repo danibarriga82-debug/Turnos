@@ -126,7 +126,9 @@ export class ShiftTypesController {
                (SELECT coalesce(max(sort_order), 0) + 10 FROM shift_types WHERE group_id = $2 AND kind = $3))
        RETURNING id`,
       [group.organizationId, groupId, body.kind, body.name, body.color, body.startsAt ?? null, body.endsAt ?? null, body.isHealth ?? false,
-        body.startsAt2 ?? null, body.endsAt2 ?? null, body.kind === 'absence' && (body.requestable ?? false), body.kind === 'absence' ? body.annualDays ?? null : null,
+        body.startsAt2 ?? null, body.endsAt2 ?? null,
+        // Un permiso nuevo se puede pedir, salvo que se diga otra cosa o sea de salud.
+        body.kind === 'absence' && (body.requestable ?? !body.isHealth), body.kind === 'absence' ? body.annualDays ?? null : null,
         body.kind === 'shift' && (body.isNight ?? false)]);
     return this.get(groupId, row!.id);
   }

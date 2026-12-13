@@ -17,8 +17,8 @@ export default function NewRequestScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const router = useRouter();
   const { data, error, setError } = useLoad(async () => {
-    const [all, balances] = await Promise.all([api.shiftTypes(groupId), api.balances(groupId, new Date().getFullYear())]);
-    return { types: all.filter((t) => t.requestable && !t.archived), mine: balances.people[0]?.items ?? [] };
+    const [all, balances, group] = await Promise.all([api.shiftTypes(groupId), api.balances(groupId, new Date().getFullYear()), api.group(groupId)]);
+    return { types: all.filter((t) => t.requestable && !t.archived), mine: balances.people[0]?.items ?? [], canConfigure: group.permissions.configure };
   }, [groupId]);
   const types = data?.types;
   const [chosen, setChosen] = useState<ShiftType | null>(null);
@@ -69,6 +69,16 @@ export default function NewRequestScreen() {
         <Text style={styles.hint}>
           En este grupo todavía no se puede pedir nada. El administrador elige por qué motivos se pueden pedir días libres.
         </Text>
+      )}
+      {types && types.length === 0 && data?.canConfigure && (
+        <>
+          <Text style={styles.hint}>
+            Como administrador, entra en «Turnos y ausencias», toca un permiso (por ejemplo, Vacaciones) y activa «Los trabajadores lo pueden pedir».
+          </Text>
+          <Pressable style={styles.button} onPress={() => router.push({ pathname: '/group/[groupId]/turnos', params: { groupId } })}>
+            <Text style={styles.buttonText}>Ir a «Turnos y ausencias»</Text>
+          </Pressable>
+        </>
       )}
       {absences.length > 0 && (
         <>

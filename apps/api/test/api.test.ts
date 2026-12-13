@@ -924,7 +924,8 @@ describe('Solicitudes (R1, R2)', () => {
     assert.equal(list.body.canRequest, true);
     assert.equal(list.body.canApprove, false);
     assert.equal(list.body.delegation, null);
-    const no = await ask(carmen, 'Vacaciones', '2030-08-02', '2030-08-04');
+    // «Libre» no se puede pedir; Vacaciones y Asuntos propios vienen ya activados.
+    const no = await ask(carmen, 'Libre', '2030-08-02', '2030-08-04');
     assert.equal(no.status, 400);
     assert.match(no.body.message, /no se puede pedir/);
     assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Vacaciones']}`, { cookie: carmen, body: { requestable: true } })).status, 403);
@@ -1886,5 +1887,18 @@ describe('Histórico de una persona', () => {
     assert.equal(res.body.name, 'Ficticio');
     assert.deepEqual(res.body.daysOff, { night: 0, weekendNight: 1, weekend: 0, other: 1 });
     assert.equal((await call('GET', `/groups/${groupId}/placeholders/${ph}/summary?year=2031`, { cookie: xavi })).status, 404);
+  });
+});
+
+describe('Qué se puede pedir al empezar', () => {
+  test('en un grupo nuevo se pueden pedir Vacaciones y Asuntos propios; Libre, Saliente y Baja no', async () => {
+    const groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo recién creado', iWork: false } })).body.id;
+    const list = (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { name: string; kind: string; requestable: boolean }[];
+    assert.deepEqual(list.filter((t) => t.kind === 'absence' && t.requestable).map((t) => t.name).sort(), ['Asuntos propios', 'Vacaciones']);
+    const make = async (body: object) =>
+      (await call('POST', `/groups/${groupId}/shift-types`, { cookie: ana, body: { kind: 'absence', color: '#123456', ...body } })).body.requestable as boolean;
+    assert.equal(await make({ name: 'Permiso nuevo' }), true);
+    assert.equal(await make({ name: 'Otra baja', isHealth: true }), false);
+    assert.equal(await make({ name: 'Sin pedir', requestable: false }), false);
   });
 });
