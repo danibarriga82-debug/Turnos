@@ -80,16 +80,29 @@ export interface SwapsOverview extends SwapSettings {
   pending: ShiftSwap[]; recent: ShiftSwap[];
 }
 /** Histórico de solicitudes e intercambios (R11). */
-/** Comparativa entre empleados (R11b): días pedidos en un año, aprobados y pendientes, por permiso. */
+/**
+ * Comparativa entre empleados (R11b, R11c): en un año, de cada uno (también los
+ * ficticios), los días de cada permiso en el cuadrante y los pedidos aún
+ * pendientes, y los días librados de cada tipo.
+ */
 export interface Comparison {
   year: number;
   years: number[];
   types: { id: string; name: string; color: string }[];
-  people: { id: string; name: string; items: { shiftTypeId: string; approved: number; pending: number }[] }[];
+  people: {
+    /** `u:` persona, `p:` ficticio. */
+    key: string;
+    name: string;
+    placeholder: boolean;
+    daysOff: { night: number; weekendNight: number; weekend: number; other: number };
+    items: { shiftTypeId: string; approved: number; pending: number }[];
+  }[];
 }
 export interface HistoryFilter { userId?: string; year?: number; status?: ShiftRequest['status'] }
 export interface HistoryPage {
   canSeeAll: boolean;
+  /** La comparativa entre empleados: solo quien administra el grupo. */
+  canCompare: boolean;
   entries: ({ kind: 'request'; request: ShiftRequest } | { kind: 'swap'; swap: ShiftSwap })[];
   hasMore: boolean;
   years: number[];

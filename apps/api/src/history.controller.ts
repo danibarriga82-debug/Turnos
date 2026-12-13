@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
 import { REQUEST_SELECT, type ShiftRequest } from './requests.controller.js';
+import { DAYS, summarize, type DayOff } from './summary.controller.js';
 import { SWAP_SELECT, type ShiftSwap } from './swaps.controller.js';
 import { ZodPipe } from './validation.js';
 
@@ -47,47 +48,75 @@ export class HistoryController {
   constructor(private readonly db: DbService, private readonly access: AccessService) {}
 
   /**
-   * Comparativa entre empleados (R11b): días pedidos en un año por cada uno y
-   * por cada permiso, separando los aprobados de los pendientes. Solo quien aprueba.
+   * Comparativa entre empleados (R11b, R11c), para quien administra el grupo:
+   * en un año, de cada uno (también los ficticios), los días de cada permiso
+   * que tiene en el cuadrante (aprobados o puestos a mano) y los pedidos aún
+   * pendientes, y los días librados de cada tipo, con la cuenta del histórico.
    */
   @Get('compare')
   async compare(@Param('groupId', ParseUUIDPipe) groupId: string, @Query(new ZodPipe(CompareQuery)) query: CompareQuery) {
-    await this.access.group(groupId);
-    const [approver] = await this.db.query<{ ok: boolean }>('SELECT app.can_approve_requests($1) AS ok', [groupId]);
-    if (!approver!.ok) throw new ForbiddenException('Solo quien aprueba las solicitudes puede ver la comparativa');
+    const group = await this.access.group(groupId);
+    const [admin] = await this.db.query<{ ok: boolean }>('SELECT app.is_admin_of_group($1) AS ok', [groupId]);
+    if (!admin!.ok) throw new ForbiddenException('Solo quien administra el grupo puede ver la comparativa');
+    const from = `${query.year}-01-01`;
+    const to = `${query.year}-12-31`;
 
-    // Días de cada solicitud que caen en ese año.
-    const rows = await this.db.query<{ userId: string; shiftTypeId: string; status: 'pending' | 'approved'; days: number }>(
-      `SELECT r.user_id AS "userId", r.shift_type_id AS "shiftTypeId", r.status,
-              sum(least(r.end_day, make_date($2, 12, 31)) - greatest(r.start_day, make_date($2, 1, 1)) + 1)::int AS days
+    // Lo pedido y aún pendiente, días de ese año.
+    const pending = await this.db.query<{ userId: string; shiftTypeId: string; days: number }>(
+      `SELECT r.user_id AS "userId", r.shift_type_id AS "shiftTypeId",
+              sum(least(r.end_day, $3::date) - greatest(r.start_day, $2::date) + 1)::int AS days
          FROM shift_requests r
-        WHERE r.group_id = $1 AND r.status IN ('pending', 'approved')
-          AND r.start_day <= make_date($2, 12, 31) AND r.end_day >= make_date($2, 1, 1)
-        GROUP BY 1, 2, 3`, [groupId, query.year]);
-    // Todos los del grupo, aunque no hayan pedido nada, y quienes se fueron pero pidieron ese año.
-    const people = await this.db.query<{ id: string; name: string }>(
+        WHERE r.group_id = $1 AND r.status = 'pending' AND r.start_day <= $3::date AND r.end_day >= $2::date
+        GROUP BY 1, 2`, [groupId, from, to]);
+    // Todos los del grupo, quienes se fueron pero tienen algo ese año, y los ficticios en uso o con días ese año.
+    const members = await this.db.query<{ id: string; name: string }>(
       `SELECT u.id, u.display_name AS name FROM users u
         WHERE u.id IN (SELECT m.user_id FROM group_memberships m WHERE m.group_id = $1 AND m.left_at IS NULL)
-           OR u.id = ANY ($2::uuid[])
-        ORDER BY lower(u.display_name)`, [groupId, [...new Set(rows.map((r) => r.userId))]]);
+           OR u.id IN (SELECT a.user_id FROM roster_assignments a WHERE a.group_id = $1 AND a.day BETWEEN $2::date AND $3::date)
+           OR u.id = ANY ($4::uuid[])`, [groupId, from, to, [...new Set(pending.map((r) => r.userId))]]);
+    const placeholders = await this.db.query<{ id: string; name: string }>(
+      `SELECT p.id, p.name FROM roster_placeholders p
+        WHERE p.group_id = $1 AND (p.archived_at IS NULL OR EXISTS (
+          SELECT 1 FROM roster_assignments a WHERE a.placeholder_id = p.id AND a.day BETWEEN $2::date AND $3::date))`,
+      [groupId, from, to]);
+
+    const people = [];
+    for (const m of members) {
+      const days = await this.db.query<DayOff>(`${DAYS} FROM app.member_days_off($1, $2, $3::date, $4::date)`, [groupId, m.id, from, to]);
+      people.push({ key: `u:${m.id}`, name: m.name, placeholder: false, summary: await summarize(this.db, group, query.year, m.name, days) });
+    }
+    for (const p of placeholders) {
+      const days = await this.db.query<DayOff>(`${DAYS} FROM app.placeholder_days_off($1, $2, $3::date, $4::date)`, [groupId, p.id, from, to]);
+      people.push({ key: `p:${p.id}`, name: p.name, placeholder: true, summary: await summarize(this.db, group, query.year, p.name, days) });
+    }
+
+    // Los permisos: los que salen en el histórico de cada uno, y los que tienen algo pendiente.
+    const typeIds = new Set([...people.flatMap((p) => p.summary.permissions.map((i) => i.shiftTypeId)), ...pending.map((r) => r.shiftTypeId)]);
     const types = await this.db.query<{ id: string; name: string; color: string }>(
-      'SELECT id, name, color FROM shift_types WHERE id = ANY ($1::uuid[]) ORDER BY sort_order, name',
-      [[...new Set(rows.map((r) => r.shiftTypeId))]]);
+      'SELECT id, name, color FROM shift_types WHERE id = ANY ($1::uuid[]) ORDER BY sort_order, lower(name)', [[...typeIds]]);
     const years = await this.db.query<{ year: number }>(
-      `SELECT DISTINCT y::int AS year FROM shift_requests r,
-              generate_series(extract(year FROM r.start_day)::int, extract(year FROM r.end_day)::int) y
-        WHERE r.group_id = $1 AND r.status IN ('pending', 'approved') ORDER BY 1 DESC`, [groupId]);
+      `SELECT DISTINCT y::int AS year FROM (
+         SELECT extract(year FROM a.day)::int AS y FROM roster_assignments a WHERE a.group_id = $1
+         UNION SELECT generate_series(extract(year FROM r.start_day)::int, extract(year FROM r.end_day)::int)
+           FROM shift_requests r WHERE r.group_id = $1 AND r.status = 'pending') x
+        ORDER BY 1 DESC`, [groupId]);
     return {
       year: query.year,
       years: years.map((y) => y.year),
       types,
-      people: people.map((p) => ({
-        ...p,
-        items: types.map((t) => {
-          const days = (status: string) => rows.find((r) => r.userId === p.id && r.shiftTypeId === t.id && r.status === status)?.days ?? 0;
-          return { shiftTypeId: t.id, approved: days('approved'), pending: days('pending') };
-        }).filter((i) => i.approved + i.pending > 0),
-      })),
+      people: people
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+        .map((p) => ({
+          key: p.key,
+          name: p.name,
+          placeholder: p.placeholder,
+          daysOff: p.summary.daysOff,
+          items: types.map((t) => ({
+            shiftTypeId: t.id,
+            approved: p.summary.permissions.find((i) => i.shiftTypeId === t.id)?.days ?? 0,
+            pending: p.placeholder ? 0 : pending.find((r) => `u:${r.userId}` === p.key && r.shiftTypeId === t.id)?.days ?? 0,
+          })).filter((i) => i.approved + i.pending > 0),
+        })),
     };
   }
 
@@ -131,8 +160,11 @@ export class HistoryController {
         ORDER BY lower(u.display_name)`, [groupId]) : [];
     // También los turnos y ausencias ya retirados: en el histórico conservan su nombre.
     const types = await this.db.query<{ id: string; name: string }>('SELECT id, name FROM shift_types WHERE group_id = $1', [groupId]);
+    const [admin] = await this.db.query<{ ok: boolean }>('SELECT app.is_admin_of_group($1) AS ok', [groupId]);
     return {
       canSeeAll,
+      /** La comparativa entre empleados: solo quien administra el grupo. */
+      canCompare: admin!.ok,
       entries,
       hasMore: rows.length > PAGE,
       years: years.map((y) => y.year),

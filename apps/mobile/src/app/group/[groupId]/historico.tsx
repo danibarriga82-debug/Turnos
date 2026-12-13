@@ -81,7 +81,7 @@ export default function HistoryScreen() {
           <Text style={styles.hint}>
             {page.canSeeAll ? 'Solicitudes de días libres e intercambios de turno de todo el grupo.' : 'Tus solicitudes de días libres y tus intercambios de turno.'}
           </Text>
-          {page.canSeeAll && (
+          {page.canCompare && (
             <Pressable style={styles.buttonSecondary}
               onPress={() => router.push({ pathname: '/group/[groupId]/comparativa', params: { groupId } })}>
               <Text style={styles.buttonSecondaryText}>Comparar empleados</Text>

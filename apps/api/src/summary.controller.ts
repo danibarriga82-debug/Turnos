@@ -8,14 +8,14 @@ import { ZodPipe } from './validation.js';
 const YearQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
 type YearQuery = z.infer<typeof YearQuery>;
 
-type DayOff = { day: string; shiftTypeId: string; onNight: boolean; counts: boolean };
+export type DayOff = { day: string; shiftTypeId: string; onNight: boolean; counts: boolean };
 
 /**
  * Histórico en un año: cuántos días ha librado de cada tipo (noches, noches de
  * fin de semana, fines de semana y festivos, otros), con la misma cuenta que
  * el reparto (R9), y cuántos días de cada permiso.
  */
-async function summarize(db: DbService, group: GroupContext, year: number, name: string, days: DayOff[]) {
+export async function summarize(db: DbService, group: GroupContext, year: number, name: string, days: DayOff[]) {
   const isWeekend = await weekendCheck(db, group, `${year}-01-01`, `${year}-12-31`);
   const kinds: Record<DayKind, number> = { night: 0, weekend_night: 0, weekend: 0, other: 0 };
   const perType = new Map<string, number>();
@@ -39,7 +39,7 @@ async function summarize(db: DbService, group: GroupContext, year: number, name:
   };
 }
 
-const DAYS = `SELECT to_char(day, 'YYYY-MM-DD') AS day, shift_type_id AS "shiftTypeId", on_night AS "onNight", counts`;
+export const DAYS = `SELECT to_char(day, 'YYYY-MM-DD') AS day, shift_type_id AS "shiftTypeId", on_night AS "onNight", counts`;
 
 /** Histórico de una persona: lo ve ella y quien administra el grupo. */
 @Controller('groups/:groupId/members/:userId/summary')

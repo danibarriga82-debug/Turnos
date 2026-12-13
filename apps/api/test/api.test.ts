@@ -1494,29 +1494,38 @@ describe('Intercambio de turnos (R10)', () => {
     assert.equal((await sql(ownerUrl, `SELECT count(*) FROM push_tokens WHERE token = '${token}'`))[0]![0], '0');
   });
 
-  test('comparativa entre empleados: días pedidos, aprobados y pendientes (R11b)', async () => {
+  test('comparativa entre empleados: permisos del cuadrante, pendientes, ficticios y reparto (R11b, R11c)', async () => {
     const compare = (cookie: string, year: number) => call('GET', `/groups/${groupId}/history/compare?year=${year}`, { cookie });
+    const find = async (year: number, key: string) => {
+      const res = await compare(ana, year);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return res.body.people.find((p: { key: string }) => p.key === key);
+    };
     // Cruza de año: en 2034 cuentan 2 días (30 y 31 de diciembre).
     const asked = await call('POST', `/groups/${groupId}/requests`, { cookie: carmen,
       body: { shiftTypeId: types['Vacaciones'], from: '2034-12-30', to: '2035-01-01' } });
     assert.equal(asked.status, 201, JSON.stringify(asked.body));
-    const carmenIn = async (year: number) => {
-      const res = await compare(ana, year);
-      assert.equal(res.status, 200, JSON.stringify(res.body));
-      return res.body.people.find((p: { id: string }) => p.id === carmenId);
-    };
-    assert.deepEqual((await carmenIn(2034)).items, [{ shiftTypeId: types['Vacaciones'], approved: 0, pending: 2 }]);
+    assert.deepEqual((await find(2034, `u:${carmenId}`)).items, [{ shiftTypeId: types['Vacaciones'], approved: 0, pending: 2 }]);
+    // Aprobada, cuenta lo que hay en el cuadrante.
     await call('POST', `/groups/${groupId}/requests/${asked.body.id}/approve`, { cookie: ana, body: {} });
-    assert.deepEqual((await carmenIn(2034)).items, [{ shiftTypeId: types['Vacaciones'], approved: 2, pending: 0 }]);
-    assert.deepEqual((await carmenIn(2035)).items, [{ shiftTypeId: types['Vacaciones'], approved: 1, pending: 0 }]);
-    // Las rechazadas no cuentan, y salen también quienes no han pedido nada.
-    const y2032 = (await compare(ana, 2032)).body;
-    assert.deepEqual(y2032.people.find((p: { id: string }) => p.id === carmenId).items, []);
-    assert.ok(y2032.people.some((p: { id: string }) => p.id === brunoId));
-    assert.ok(y2032.years.includes(2034));
-    // Solo quien aprueba.
+    assert.deepEqual((await find(2034, `u:${carmenId}`)).items, [{ shiftTypeId: types['Vacaciones'], approved: 2, pending: 0 }]);
+    assert.deepEqual((await find(2035, `u:${carmenId}`)).items, [{ shiftTypeId: types['Vacaciones'], approved: 1, pending: 0 }]);
+    // 30 y 31/12/2034 son sábado y domingo: dos días de fin de semana librados (con la cuenta del histórico).
+    assert.equal((await find(2034, `u:${carmenId}`)).daysOff.weekend, 2);
+    // Los ficticios salen, con lo que se les pone a mano.
+    const ph = (await call('POST', `/groups/${groupId}/roster/placeholders`, { cookie: ana, body: { name: 'Ficticio comparativa' } })).body.id as string;
+    await call('PUT', `/groups/${groupId}/roster/placeholders/${ph}/2034-03-06`, { cookie: ana, body: { shiftTypeIds: [types['Vacaciones']] } });
+    const fake = await find(2034, `p:${ph}`);
+    assert.equal(fake.placeholder, true);
+    assert.deepEqual(fake.items, [{ shiftTypeId: types['Vacaciones'], approved: 1, pending: 0 }]);
+    // Salen también quienes no tienen nada.
+    assert.ok((await find(2034, `u:${brunoId}`)));
+    // La comparativa es de quien administra el grupo.
+    assert.equal((await call('GET', `/groups/${groupId}/history`, { cookie: ana })).body.canCompare, true);
+    assert.equal((await call('GET', `/groups/${groupId}/history`, { cookie: carmen })).body.canCompare, false);
     assert.equal((await compare(bruno, 2034)).status, 403);
     assert.equal((await compare(carmen, 2034)).status, 403);
+    await call('PATCH', `/groups/${groupId}/roster/placeholders/${ph}`, { cookie: ana, body: { archived: true } });
   });
 });
 
