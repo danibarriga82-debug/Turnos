@@ -1848,6 +1848,8 @@ describe('Histórico de una persona', () => {
     await put('2031-03-15', 'Vacaciones'); // sábado
     await put('2031-03-18', 'Vacaciones'); // martes
     await put('2031-03-20', 'Libre'); // no es un día librado
+    await put('2031-03-01', 'Noche'); await put('2031-03-01', 'Libre'); // sábado de noche marcado libre: tampoco
+    await put('2031-03-02', 'Saliente'); // domingo saliente: tampoco
     await put('2031-03-21', 'Baja médica'); // la salud no cuenta como librado, pero sí en su permiso
     await put('2030-12-31', 'Vacaciones'); // otro año
   });
@@ -1871,5 +1873,18 @@ describe('Histórico de una persona', () => {
     assert.equal((await summary(xavi, wandaId)).status, 404);
     assert.equal((await summary(wanda, wandaId)).status, 200);
     assert.equal((await summary(bruno, xaviId)).status, 404);
+  });
+
+  test('quien administra ve también el de los empleados ficticios', async () => {
+    const ph = (await call('POST', `/groups/${groupId}/roster/placeholders`, { cookie: wanda, body: { name: 'Ficticio' } })).body.id as string;
+    const put = (day: string, name: string) =>
+      call('PUT', `/groups/${groupId}/roster/placeholders/${ph}/${day}`, { cookie: wanda, body: { shiftTypeIds: [types[name]] } });
+    await put('2031-03-08', 'Noche'); await put('2031-03-08', 'Vacaciones'); // noche de sábado
+    await put('2031-03-18', 'Asuntos propios'); // martes
+    const res = await call('GET', `/groups/${groupId}/placeholders/${ph}/summary?year=2031`, { cookie: wanda });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.name, 'Ficticio');
+    assert.deepEqual(res.body.daysOff, { night: 0, weekendNight: 1, weekend: 0, other: 1 });
+    assert.equal((await call('GET', `/groups/${groupId}/placeholders/${ph}/summary?year=2031`, { cookie: xavi })).status, 404);
   });
 });

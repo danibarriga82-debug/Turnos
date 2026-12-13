@@ -14,12 +14,16 @@ import { useLoad } from '../../../../useLoad';
  * persona y quien administra el grupo.
  */
 export default function MemberSummaryScreen() {
-  const { groupId, userId } = useLocalSearchParams<{ groupId: string; userId: string }>();
+  // `ficticio`: es un empleado ficticio, no una persona (solo para quien administra).
+  const { groupId, userId, ficticio } = useLocalSearchParams<{ groupId: string; userId: string; ficticio?: string }>();
+  const placeholder = ficticio === '1';
   const [year, setYear] = useState(new Date().getFullYear());
   const { data, error } = useLoad(async () => {
-    const [summary, types, me] = await Promise.all([api.memberSummary(groupId, userId, year), api.shiftTypes(groupId), api.me()]);
-    return { summary, types, mine: me.id === userId };
-  }, [groupId, userId, year]);
+    const [summary, types, me] = await Promise.all([
+      placeholder ? api.placeholderSummary(groupId, userId, year) : api.memberSummary(groupId, userId, year),
+      api.shiftTypes(groupId), api.me()]);
+    return { summary, types, mine: !placeholder && me.id === userId };
+  }, [groupId, userId, year, placeholder]);
 
   const title = data ? (data.mine ? 'Tu histórico' : data.summary.name) : 'Histórico';
   const off = data?.summary.daysOff;

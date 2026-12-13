@@ -400,6 +400,9 @@ export const api = {
   /** Histórico de una persona un año: lo ve ella y quien administra el grupo. */
   memberSummary: (groupId: string, userId: string, year: number) =>
     request<MemberSummary>('GET', `/groups/${groupId}/members/${userId}/summary?year=${year}`),
+  /** Histórico de un empleado ficticio: solo para quien administra. */
+  placeholderSummary: (groupId: string, placeholderId: string, year: number) =>
+    request<MemberSummary>('GET', `/groups/${groupId}/placeholders/${placeholderId}/summary?year=${year}`),
   balances: (groupId: string, year: number) => request<BalancesOverview>('GET', `/groups/${groupId}/balances?year=${year}`),
   setBalanceCounts: (groupId: string, counts: BalanceCounts) =>
     request<{ counts: BalanceCounts }>('PUT', `/groups/${groupId}/balances/settings`, { counts }),

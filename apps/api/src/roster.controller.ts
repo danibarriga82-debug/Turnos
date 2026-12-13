@@ -206,7 +206,11 @@ export class RosterController {
     const [had] = userId
       ? await this.db.query<{ worked: boolean; night: boolean }>(
         'SELECT app.had_shift($1, $2, $3::date) AS worked, app.had_night($1, $2, $3::date) AS night', [groupId, userId, day])
-      : [];
+      // Un ficticio: solo si tenía noche, para su histórico.
+      : placeholderId
+        ? await this.db.query<{ worked: boolean; night: boolean }>(
+          'SELECT false AS worked, app.placeholder_had_night($1, $2, $3::date) AS night', [groupId, placeholderId, day])
+        : [];
     const worked = had?.worked ?? false;
     const night = had?.night ?? false;
     // Todo en la misma transacción de la petición: si algo falla, el día queda como estaba.

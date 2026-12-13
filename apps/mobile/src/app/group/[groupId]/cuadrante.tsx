@@ -134,8 +134,12 @@ export default function RosterScreen() {
   const tapMyDay = (day: string) => (canSeeGroup && rows.length > 1 ? setDayList(day) : openDay(myKey!, 'Tú', day));
   // Histórico de una persona: quien administra, el de cualquiera; cada trabajador, solo el suyo.
   const openSummary = (key: string) => {
-    if (!key.startsWith('u:') || !(group.permissions.configure || key === myKey)) return null;
-    return () => router.push({ pathname: '/group/[groupId]/resumen/[userId]', params: { groupId, userId: key.slice(2) } });
+    // Los empleados ficticios («p:») también tienen el suyo, solo para quien administra.
+    const person = key.startsWith('u:') && (group.permissions.configure || key === myKey);
+    const placeholder = key.startsWith('p:') && group.permissions.configure;
+    if (!person && !placeholder) return null;
+    return () => router.push({ pathname: '/group/[groupId]/resumen/[userId]',
+      params: { groupId, userId: key.slice(2), ...(placeholder ? { ficticio: '1' } : {}) } });
   };
   const rowName = (key: string) => (key === myKey ? 'Tú' : rows.find((r) => r.id === key)?.name ?? '—');
 
