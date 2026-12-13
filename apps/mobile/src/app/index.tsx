@@ -1,3 +1,4 @@
+import { forgetPushToken } from '../push';
 import { Link, Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -65,7 +66,7 @@ export default function HomeScreen() {
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Crear</Text>}
       </Pressable>
 
-      <Pressable onPress={() => authClient.signOut()}>
+      <Pressable onPress={async () => { await forgetPushToken(); await authClient.signOut(); }}>
         <Text style={styles.link}>Cerrar sesión</Text>
       </Pressable>
     </Screen>

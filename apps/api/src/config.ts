@@ -20,6 +20,8 @@ export interface ApiConfig {
   webOrigins: string[];
   google?: { clientId: string; clientSecret: string };
   apple?: { clientId: string; clientSecret: string; appBundleIdentifier?: string };
+  /** Mandar los avisos al móvil (N2). Apagado en las pruebas; en la API, encendido salvo PUSH_ENABLED=false. */
+  pushEnabled?: boolean;
   /** Envío de correo (códigos para recuperar la contraseña). Sin él, en desarrollo se escriben en la consola. */
   smtp?: SmtpConfig;
 }
@@ -53,6 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     authBaseUrl: required('BETTER_AUTH_URL'),
     trustedOrigins: [],
     webOrigins: env.WEB_ORIGINS ? list(env.WEB_ORIGINS) : devWebOrigins(),
+    pushEnabled: env.PUSH_ENABLED !== 'false',
   };
   config.trustedOrigins = [...list(env.TRUSTED_ORIGINS ?? 'turnos://'), ...config.webOrigins];
 

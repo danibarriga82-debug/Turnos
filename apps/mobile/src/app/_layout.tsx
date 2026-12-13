@@ -1,3 +1,4 @@
+import { usePush } from '../push';
 import { colors, modeFrom, setThemeMode, themed, themeMode, tone } from '../theme';
 import { GroupTitle } from '../OrgTitle';
 import { Stack, router, usePathname } from 'expo-router';
@@ -33,6 +34,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
  */
 export default function RootLayout() {
   const { data: session, isPending } = authClient.useSession();
+  // Avisos en el móvil (N2).
+  usePush(session?.user.id);
 
   // Modo noche: el elegido en «Mi perfil», o el del teléfono. Al cambiar, toda
   // la app se vuelve a pintar con los colores nuevos (key={mode}) y se vuelve

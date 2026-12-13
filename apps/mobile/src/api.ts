@@ -427,6 +427,9 @@ export const api = {
     if (filter.status) query.push(`status=${filter.status}`);
     return request<HistoryPage>('GET', `/groups/${groupId}/history?${query.join('&')}`);
   },
+  /** Avisos en el móvil (N2): la dirección de este móvil. */
+  registerPushToken: (token: string) => request<void>('PUT', '/me/push-token', { token }),
+  unregisterPushToken: (token: string) => request<void>('DELETE', '/me/push-token', { token }),
   compare: (groupId: string, year: number) => request<Comparison>('GET', `/groups/${groupId}/history/compare?year=${year}`),
   swaps: (groupId: string) => request<SwapsOverview>('GET', `/groups/${groupId}/swaps`),
   proposeSwap: (groupId: string, input: { partnerId: string; dayA: string; dayB: string; note?: string }) =>

@@ -68,6 +68,7 @@ No vendemos tus datos. Los compartimos solo con los proveedores que necesitamos 
 
 - Alojamiento del servidor y de la base de datos: [proveedor y país].
 - Envío de correos: [proveedor; ahora mismo, Google (Gmail)].
+- Avisos en el móvil: Expo (650 Industries, Estados Unidos), que los hace llegar a través de Apple y Google. Reciben la dirección de avisos del móvil y el texto de cada aviso (nombre del grupo y lo ocurrido, por ejemplo «Te han aprobado Vacaciones el 04/05/2027»). Cada persona puede quitarlos desde los ajustes del móvil.
 - Inicio de sesión con Apple o Google, si lo eliges tú: Apple Inc. o Google LLC.
 
 [Si algún proveedor está fuera del Espacio Económico Europeo, indicar las garantías de la transferencia internacional.]

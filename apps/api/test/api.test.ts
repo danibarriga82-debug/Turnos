@@ -12,6 +12,7 @@ import { literal, sql, withCredentials } from '@turnos/db/client';
 import { migrate } from '@turnos/db/migrate';
 import { createApp } from '../src/app.js';
 import type { ApiConfig } from '../src/config.js';
+import { PushService, type PushMessage } from '../src/push.js';
 import { DbService } from '../src/db/db.service.js';
 import type { Mail } from '../src/mail.js';
 
@@ -1460,6 +1461,39 @@ describe('Intercambio de turnos (R10)', () => {
     assert.equal((await call('GET', `/groups/${groupId}/history`)).status, 401);
   });
 
+  test('avisos en el móvil: lo que llega a la app, también al móvil, una vez (N2)', async () => {
+    const token = 'ExponentPushToken[prueba-carmen-123]';
+    assert.equal((await call('PUT', '/me/push-token', { cookie: carmen, body: { token } })).status, 204);
+    assert.equal((await call('PUT', '/me/push-token', { body: { token } })).status, 401);
+    const asked = await call('POST', `/groups/${groupId}/requests`, { cookie: carmen,
+      body: { shiftTypeId: types['Vacaciones'], from: '2036-05-04', to: '2036-05-04' } });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body));
+    await call('POST', `/groups/${groupId}/requests/${asked.body.id}/approve`, { cookie: ana, body: {} });
+    const push = app.get(PushService);
+    const sent: PushMessage[] = [];
+    const record = async (messages: PushMessage[]) => { sent.push(...messages); return messages.map(() => ({ ok: true as const })); };
+    // Con medio minuto de calma: recién creado, todavía no se manda.
+    await push.flush(record);
+    assert.ok(!sent.some((m) => m.to === token && m.body.includes('04/05/2036')));
+    await sql(ownerUrl, `UPDATE notifications SET created_at = now() - interval '1 minute' WHERE pushed_at IS NULL`);
+    await push.flush(record);
+    const mine = sent.filter((m) => m.to === token && m.body === 'Te han aprobado Vacaciones el 04/05/2036.');
+    assert.equal(mine.length, 1, JSON.stringify(sent));
+    assert.deepEqual(mine[0]!.data, { groupId, link: 'solicitudes', day: null });
+    // Ya mandado: no se repite.
+    assert.equal(await push.flush(async () => { throw new Error('no debería mandar nada'); }), 0);
+    // Un móvil que el servicio da por desaparecido se olvida.
+    await call('POST', `/groups/${groupId}/requests/${(await call('POST', `/groups/${groupId}/requests`, { cookie: carmen,
+      body: { shiftTypeId: types['Vacaciones'], from: '2036-06-01', to: '2036-06-01' } })).body.id}/reject`, { cookie: ana, body: {} });
+    await sql(ownerUrl, `UPDATE notifications SET created_at = now() - interval '1 minute' WHERE pushed_at IS NULL`);
+    await push.flush(async (messages) => messages.map(() => ({ ok: false as const, deviceGone: true })));
+    assert.equal((await sql(ownerUrl, `SELECT count(*) FROM push_tokens WHERE token = '${token}'`))[0]![0], '0');
+    // Al cerrar sesión se quita.
+    await call('PUT', '/me/push-token', { cookie: carmen, body: { token } });
+    assert.equal((await call('DELETE', '/me/push-token', { cookie: carmen, body: { token } })).status, 204);
+    assert.equal((await sql(ownerUrl, `SELECT count(*) FROM push_tokens WHERE token = '${token}'`))[0]![0], '0');
+  });
+
   test('comparativa entre empleados: días pedidos, aprobados y pendientes (R11b)', async () => {
     const compare = (cookie: string, year: number) => call('GET', `/groups/${groupId}/history/compare?year=${year}`, { cookie });
     // Cruza de año: en 2034 cuentan 2 días (30 y 31 de diciembre).
@@ -1542,12 +1576,19 @@ describe('Avisos (N1)', () => {
     const ask = async (from: string, to: string) =>
       (await call('POST', `/groups/${groupId}/requests`, { cookie: carmen, body: { shiftTypeId: types['Vacaciones'], from, to } })).body.id as string;
     let id = await ask('2031-10-01', '2031-10-03');
+    // A quien aprueba le llega la solicitud nueva (N1b); a quien la pide, no.
+    assert.deepEqual(await unread(ana), ['request: Carmen ha pedido Vacaciones del 01/10/2031 al 03/10/2031. Está pendiente de aprobar.']);
     await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: ana, body: {} });
     assert.deepEqual(await unread(carmen), ['request: Te han aprobado Vacaciones del 01/10/2031 al 03/10/2031.']);
     id = await ask('2031-10-20', '2031-10-20');
     await call('POST', `/groups/${groupId}/requests/${id}/reject`, { cookie: ana, body: { note: 'Falta gente' } });
     assert.deepEqual(await unread(carmen), ['request: Te han rechazado Vacaciones el 20/10/2031: «Falta gente».']);
-    assert.deepEqual(await unread(ana), []); // a quien aprueba no le llegan (decisión del usuario)
+    // Resuelta, el aviso de «pendiente» se da por leído: no queda nada por hacer.
+    assert.deepEqual(await unread(ana), []);
+    id = await ask('2031-10-25', '2031-10-25');
+    await call('POST', `/groups/${groupId}/requests/${id}/cancel`, { cookie: carmen, body: {} });
+    assert.deepEqual(await unread(ana), []);
+    assert.deepEqual(await unread(carmen), []);
   });
 
   test('intercambios: a quien le toca, en cada paso, sin avisos de cuadrante', async () => {

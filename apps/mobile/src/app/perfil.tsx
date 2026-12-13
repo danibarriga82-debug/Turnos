@@ -1,3 +1,4 @@
+import { forgetPushToken } from '../push';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../ui';
@@ -100,6 +101,7 @@ export default function MyProfileScreen() {
     }
     // La sesión ya no existe en el servidor: se borra también del teléfono y
     // la app vuelve sola a la pantalla de entrar.
+    await forgetPushToken();
     await authClient.signOut().catch(() => undefined);
   }
 
