@@ -15,6 +15,7 @@ import { abbrOf, hoursLabel, textColorOn } from '../../../shift-types';
 import { colors, themed, tone } from '../../../theme';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { shareRoster } from '../../../share-roster';
 
 type Who = 'mine' | 'group';
 /**
@@ -52,6 +53,7 @@ export default function RosterScreen() {
   const [editing, setEditing] = useState<Editing | null>(null);
   // Día abierto en el calendario del grupo: lista de quién tiene qué.
   const [dayList, setDayList] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   const period = periodOf(mode, anchor);
   const groupLoad = useLoad(() => api.group(groupId), [groupId]);
@@ -145,6 +147,20 @@ export default function RosterScreen() {
   };
   const rowName = (key: string) => (key === myKey ? 'Tú' : rows.find((r) => r.id === key)?.name ?? '—');
 
+  // Compartir o imprimir lo que se ve (U5): el grupo o, en «Mi cuadrante», solo tu fila.
+  const share = async () => {
+    setSharing(true);
+    try {
+      const myName = roster.members.find((m) => `u:${m.id}` === myKey)?.name ?? 'Tú';
+      const printed = current === 'mine' && myKey ? [{ id: myKey, name: myName }] : rows;
+      await shareRoster({ group: group.name, title: capitalize(period.title), days, rows: printed, cell, holidays: holidayList });
+    } catch (e) {
+      showAlert('No se ha podido compartir', errorMessage(e));
+    } finally {
+      setSharing(false);
+    }
+  };
+
   return (
     <Holidays.Provider value={holidays}>
     <Screen>
@@ -183,6 +199,12 @@ export default function RosterScreen() {
       {current === 'group' && (
         <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'} warn={restWarn}
           onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} onPressName={openSummary} />
+      )}
+
+      {mode !== 'year' && (
+        <Pressable style={styles.buttonSecondary} disabled={sharing} accessibilityRole="button" onPress={() => void share()}>
+          {sharing ? <ActivityIndicator /> : <Text style={styles.buttonSecondaryText}>Compartir o imprimir {mode === 'month' ? 'el mes' : 'la semana'}</Text>}
+        </Pressable>
       )}
 
       <Text style={styles.hint}>
