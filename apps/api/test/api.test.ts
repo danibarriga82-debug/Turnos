@@ -1890,6 +1890,21 @@ describe('Histórico de una persona', () => {
     assert.deepEqual(res.body.daysOff, { night: 0, weekendNight: 1, weekend: 0, other: 1 });
     assert.equal((await call('GET', `/groups/${groupId}/placeholders/${ph}/summary?year=2031`, { cookie: xavi })).status, 404);
   });
+
+  test('al retirar a un ficticio se borran sus días futuros; «borrar del todo» lo quita con todo', async () => {
+    const ph = (await call('POST', `/groups/${groupId}/roster/placeholders`, { cookie: wanda, body: { name: 'Para retirar' } })).body.id as string;
+    const put = (day: string) =>
+      call('PUT', `/groups/${groupId}/roster/placeholders/${ph}/${day}`, { cookie: wanda, body: { shiftTypeIds: [types['Vacaciones']] } });
+    await put('2020-03-02'); await put('2031-03-03');
+    const days = async () => (await sql(ownerUrl, `SELECT to_char(day, 'YYYY-MM-DD') FROM roster_assignments WHERE placeholder_id = '${ph}' ORDER BY day`)).map((r) => r[0]);
+    assert.equal((await call('PATCH', `/groups/${groupId}/roster/placeholders/${ph}`, { cookie: wanda, body: { archived: true } })).status, 200);
+    assert.deepEqual(await days(), ['2020-03-02']);
+    assert.equal((await call('DELETE', `/groups/${groupId}/roster/placeholders/${ph}`, { cookie: xavi })).status, 403);
+    assert.equal((await call('DELETE', `/groups/${groupId}/roster/placeholders/${ph}`, { cookie: wanda })).status, 204);
+    assert.deepEqual(await days(), []);
+    assert.equal((await sql(ownerUrl, `SELECT count(*) FROM roster_placeholders WHERE id = '${ph}'`))[0]![0], '0');
+    assert.equal((await call('DELETE', `/groups/${groupId}/roster/placeholders/${ph}`, { cookie: wanda })).status, 404);
+  });
 });
 
 describe('Qué se puede pedir al empezar', () => {

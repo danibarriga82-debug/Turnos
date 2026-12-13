@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService } from './access.js';
 import { DbService } from './db/db.service.js';
@@ -93,7 +93,13 @@ export class RosterController {
     const holidays = await groupHolidays(this.db, group, from, to);
     // Avisos de descansos y horas (B2), solo para quien cambia el cuadrante.
     const warnings = admin && group.roster.restCheck ? await this.warnings(groupId, group.roster, from, to) : [];
-    return { from, to, members, placeholders, assignments, types, holidays, warnings };
+    // Todos los ficticios retirados que aún guardan algún día, en cualquier fecha: para poder borrarlos del todo.
+    const retired = admin ? await this.db.query<{ id: string; name: string; archived: boolean }>(
+      `SELECT p.id, p.name, true AS archived FROM roster_placeholders p
+        WHERE p.group_id = $1 AND p.archived_at IS NOT NULL
+          AND EXISTS (SELECT 1 FROM roster_assignments a WHERE a.placeholder_id = p.id)
+        ORDER BY p.name`, [groupId]) : [];
+    return { from, to, members, placeholders, retired, assignments, types, holidays, warnings };
   }
 
   /** Turno del grupo un día (O2): en «mismo turno para todos» vale para cada miembro sin nada propio ese día. */
@@ -129,7 +135,25 @@ export class RosterController {
         RETURNING id, name, archived_at IS NOT NULL AS archived`,
       [placeholderId, groupId, body.name ?? null, body.archived === true]);
     if (!row) throw new NotFoundException('Empleado ficticio no encontrado');
+    // Retirado: sus días de hoy en adelante ya no valen; los pasados se quedan como historial.
+    if (body.archived) {
+      await this.db.query('DELETE FROM roster_assignments WHERE group_id = $1 AND placeholder_id = $2 AND day >= current_date',
+        [groupId, placeholderId]);
+    }
     return row;
+  }
+
+  /** Borrar del todo un empleado ficticio, con todos sus días, también los pasados. */
+  @Delete('placeholders/:placeholderId')
+  @HttpCode(204)
+  async deletePlaceholder(
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+    @Param('placeholderId', ParseUUIDPipe) placeholderId: string,
+  ) {
+    await this.requireEditor(groupId);
+    // Sus días se borran con él (ON DELETE CASCADE).
+    const [row] = await this.db.query('DELETE FROM roster_placeholders WHERE id = $1 AND group_id = $2 RETURNING id', [placeholderId, groupId]);
+    if (!row) throw new NotFoundException('Empleado ficticio no encontrado');
   }
 
   /** Un empleado real sustituye a un ficticio y hereda sus días desde la fecha indicada (O4). */

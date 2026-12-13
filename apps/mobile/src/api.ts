@@ -293,6 +293,8 @@ export interface RosterPeriod {
   members: { id: string; name: string }[];
   /** Solo para administradores (O5). */
   placeholders: Placeholder[];
+  /** Ficticios retirados que aún guardan días, en cualquier fecha (solo administradores). */
+  retired?: Placeholder[];
   assignments: RosterAssignment[];
   types: ShiftType[];
   /** Festivos del periodo, si el grupo los marca (H1). */
@@ -390,6 +392,9 @@ export const api = {
     request<{ filled: number }>('POST', `/groups/${groupId}/patterns/${patternId}/apply`, { target, from, to, keepManual }),
   createPlaceholder: (groupId: string, name: string) =>
     request<Placeholder>('POST', `/groups/${groupId}/roster/placeholders`, { name }),
+  /** Borrar del todo un empleado ficticio, con todos sus días. */
+  deletePlaceholder: (groupId: string, placeholderId: string) =>
+    request<void>('DELETE', `/groups/${groupId}/roster/placeholders/${placeholderId}`),
   updatePlaceholder: (groupId: string, placeholderId: string, input: { name?: string; archived?: true }) =>
     request<Placeholder>('PATCH', `/groups/${groupId}/roster/placeholders/${placeholderId}`, input),
   replacePlaceholder: (groupId: string, placeholderId: string, userId: string, from: string) =>

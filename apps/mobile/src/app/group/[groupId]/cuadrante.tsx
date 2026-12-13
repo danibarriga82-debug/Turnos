@@ -218,7 +218,7 @@ export default function RosterScreen() {
       {warningList.length > 0 && <RestWarnings warnings={warningList} rowName={rowName} settings={group.settings} />}
 
       {group.permissions.editRoster && (
-        <Planning groupId={groupId} shared={shared} members={roster.members} placeholders={roster.placeholders.filter((p) => !p.archived)}
+        <Planning groupId={groupId} shared={shared} members={roster.members} placeholders={roster.placeholders} retired={roster.retired ?? []}
           onChanged={() => { void groupLoad.reload(); void rosterLoad.reload(); }} />
       )}
 
@@ -719,12 +719,15 @@ function DayList({ day, members, myId, cell, types, canEdit, groupId, canRequest
  * Organizar el cuadrante (O1 a O5): cómo funciona el grupo y empleados ficticios
  * para prepararlo antes de que entre la gente. Solo para administradores.
  */
-function Planning({ groupId, shared, members, placeholders, onChanged }: {
-  groupId: string; shared: boolean; members: { id: string; name: string }[]; placeholders: Placeholder[]; onChanged: () => void;
+function Planning({ groupId, shared, members, placeholders, retired, onChanged }: {
+  groupId: string; shared: boolean; members: { id: string; name: string }[]; placeholders: Placeholder[];
+  /** Los retirados que aún guardan días, en cualquier fecha. */
+  retired: Placeholder[]; onChanged: () => void;
 }) {
   const router = useRouter();
   const [newName, setNewName] = useState('');
   const [open, setOpen] = useState<Placeholder | null>(null);
+  const active = placeholders.filter((p) => !p.archived);
   const [error, setError] = useState<string | null>(null);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -760,17 +763,25 @@ function Planning({ groupId, shared, members, placeholders, onChanged }: {
 
       <Text style={[styles.rowTitle, { marginTop: 8, fontWeight: '600' }]}>Empleados ficticios</Text>
       <Text style={styles.hint}>Solo los ves tú. Cuando entre alguien de verdad, lo sustituyes y se queda con sus turnos.</Text>
-      {placeholders.map((p) => (
+      {active.map((p) => (
         <Pressable key={p.id} style={[styles.row, styles.actions]} onPress={() => setOpen(p)}>
           <Text style={[styles.rowTitle, styles.flex]}>{p.name}</Text>
           <Text style={local.arrowText}>›</Text>
         </Pressable>
       ))}
+      {/* Los retirados que aún guardan días, en cualquier fecha: se pueden borrar del todo. */}
+      {retired.length > 0 && <Text style={[styles.hint, { marginTop: 8 }]}>Retirados (aún guardan días)</Text>}
+      {retired.map((p) => (
+        <Pressable key={p.id} style={[styles.row, styles.actions]} onPress={() => setOpen(p)}>
+          <Text style={[styles.rowTitle, styles.flex, { color: colors.muted }]}>{p.name} (retirado)</Text>
+          <Text style={local.arrowText}>›</Text>
+        </Pressable>
+      ))}
       <View style={styles.actions}>
         <TextInput style={[styles.input, styles.flex]} value={newName} onChangeText={setNewName} maxLength={40}
-          placeholder={`Empleado ${placeholders.length + 1}`} />
+          placeholder={`Empleado ${active.length + 1}`} />
         <Pressable style={[styles.button, { paddingHorizontal: 16 }]}
-          onPress={() => run(async () => { await api.createPlaceholder(groupId, newName.trim() || `Empleado ${placeholders.length + 1}`); setNewName(''); })}>
+          onPress={() => run(async () => { await api.createPlaceholder(groupId, newName.trim() || `Empleado ${active.length + 1}`); setNewName(''); })}>
           <Text style={styles.buttonText}>Añadir</Text>
         </Pressable>
       </View>
@@ -784,7 +795,7 @@ function Planning({ groupId, shared, members, placeholders, onChanged }: {
   );
 }
 
-/** Un empleado ficticio: renombrarlo, sustituirlo por alguien real desde una fecha (O4) o retirarlo. */
+/** Un empleado ficticio: renombrarlo, sustituirlo por alguien real desde una fecha (O4), retirarlo o borrarlo del todo. */
 function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
   groupId: string; placeholder: Placeholder; members: { id: string; name: string }[]; onClose: () => void; onDone: () => void;
 }) {
@@ -815,6 +826,30 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
       `${person} se queda con sus turnos desde el ${from}. Lo que tuviera esos días se cambia por lo del ficticio.`,
       [{ text: 'Cancelar', style: 'cancel' }, { text: 'Sustituir', onPress: () => run(() => api.replacePlaceholder(groupId, placeholder.id, who, day)) }]);
   };
+
+  const deleteAll = () => showAlert(`¿Borrar del todo a «${placeholder.name}»?`,
+    'Se borra con todos sus días, también los pasados, como si no hubiera existido. No se puede deshacer.',
+    [{ text: 'Cancelar', style: 'cancel' }, { text: 'Borrar del todo', style: 'destructive', onPress: () => run(() => api.deletePlaceholder(groupId, placeholder.id)) }]);
+  const deleteLink = (
+    <Pressable disabled={busy} onPress={deleteAll} style={{ marginTop: 16 }}>
+      <Text style={[styles.link, styles.danger]}>Borrar del todo</Text>
+    </Pressable>
+  );
+
+  // Un ficticio retirado ya no se cambia: solo se puede borrar del todo.
+  if (placeholder.archived) {
+    return (
+      <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
+        <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+          <Text style={styles.title}>{placeholder.name}</Text>
+          <Text style={styles.hint}>Está retirado: sus días pasados se conservan como historial. Si lo borras del todo, desaparecen también.</Text>
+          {error && <Text style={styles.error}>{error}</Text>}
+          {deleteLink}
+          <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
+        </ScrollView>
+      </Modal>
+    );
+  }
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
@@ -849,10 +884,11 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
         )}
 
         {error && <Text style={styles.error}>{error}</Text>}
-        <Pressable disabled={busy} onPress={() => showAlert(`¿Retirar a «${placeholder.name}»?`, 'Deja de usarse. Sus días ya puestos se conservan como historial.',
+        <Pressable disabled={busy} onPress={() => showAlert(`¿Retirar a «${placeholder.name}»?`, 'Deja de usarse. Sus días de hoy en adelante se borran; los pasados se conservan como historial.',
           [{ text: 'Cancelar', style: 'cancel' }, { text: 'Retirar', style: 'destructive', onPress: () => run(() => api.updatePlaceholder(groupId, placeholder.id, { archived: true })) }])}>
           <Text style={[styles.link, styles.danger]}>Retirar</Text>
         </Pressable>
+        {deleteLink}
         <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
       </ScrollView>
     </Modal>
