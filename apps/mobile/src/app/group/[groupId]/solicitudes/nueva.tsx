@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftType } from '../../../../api';
-import { fromSpanishDate, todayKey } from '../../../../calendar';
+import { fromSpanishDate, toSpanishDate, todayKey } from '../../../../calendar';
 import { balanceText, requestDays } from '../../../../requests';
 import { Screen } from '../../../../Screen';
 import { ShiftChip } from '../../../../ShiftChip';
@@ -14,7 +14,8 @@ import { themed, tone } from '../../../../theme';
 
 /** Pedir un turno o una ausencia (R1): solo lo que el administrador permite pedir. */
 export default function NewRequestScreen() {
-  const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  // `day`: venir desde un día del cuadrante, con la fecha ya puesta.
+  const { groupId, day } = useLocalSearchParams<{ groupId: string; day?: string }>();
   const router = useRouter();
   const { data, error, setError } = useLoad(async () => {
     const [all, balances, group] = await Promise.all([api.shiftTypes(groupId), api.balances(groupId, new Date().getFullYear()), api.group(groupId)]);
@@ -22,7 +23,7 @@ export default function NewRequestScreen() {
   }, [groupId]);
   const types = data?.types;
   const [chosen, setChosen] = useState<ShiftType | null>(null);
-  const [from, setFrom] = useState('');
+  const [from, setFrom] = useState(() => (day && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day) ? toSpanishDate(day) : ''));
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);

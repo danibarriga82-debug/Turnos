@@ -132,7 +132,8 @@ export default function RosterScreen() {
   const anyRestWarn = (day: string) => rows.some((r) => restWarn(r.id, day));
   // En «Mi cuadrante», tocar un día enseña quién trabaja ese día (si se puede ver el del grupo);
   // desde ahí, quien administra cambia el día de cualquiera, también el suyo.
-  const tapMyDay = (day: string) => (canSeeGroup && rows.length > 1 ? setDayList(day) : openDay(myKey!, 'Tú', day));
+  // y quién lo tiene pedido, con un botón para pedirlo.
+  const tapMyDay = (day: string) => setDayList(day);
   // Histórico de una persona: quien administra, el de cualquiera; cada trabajador, solo el suyo.
   const openSummary = (key: string) => {
     // Los empleados ficticios («p:») también tienen el suyo, solo para quien administra.
@@ -187,7 +188,7 @@ export default function RosterScreen() {
       <Text style={styles.hint}>
         Los días vacíos son libres.
         {mode === 'year' ? ' Toca un mes para verlo en grande.'
-          : current === 'mine' && canSeeGroup && rows.length > 1 ? ' Toca un día para ver quién trabaja.'
+          : current === 'mine' ? ' Toca un día para ver quién trabaja, quién lo tiene pedido o pedirlo.'
           : group.permissions.editRoster ? ' Toca una casilla para cambiarla.' : ''}
         {current === 'group' && (group.permissions.configure ? ' Toca un nombre para ver su histórico.' : isMember ? ' Toca «Tú» para ver tu histórico.' : '')}
       </Text>
@@ -228,7 +229,14 @@ export default function RosterScreen() {
       {dayList && (
         <DayList
           day={dayList} members={rows} myId={myKey} cell={cell} types={roster.types} canEdit={group.permissions.editRoster}
+          groupId={groupId} canRequest={group.permissions.createRequest} today={today}
           onClose={() => setDayList(null)}
+          onRequest={() => {
+            // Pedir ese día (R1), con la fecha ya puesta. Se espera a que se cierre la hoja (iOS).
+            const day = dayList;
+            setDayList(null);
+            setTimeout(() => router.push({ pathname: '/group/[groupId]/solicitudes/nueva', params: { groupId, day } }), 450);
+          }}
           onPick={(key, name) => {
             // iOS no abre una hoja mientras otra se está cerrando: se espera a que termine.
             const day = dayList;
@@ -621,12 +629,22 @@ function GroupCalendar({ days, today, members, cell, onPress, warn }: {
 }
 
 /** Un día del grupo: quién tiene qué. El administrador toca a una persona para cambiar su día. */
-function DayList({ day, members, myId, cell, types, canEdit, onClose, onPick }: {
+function DayList({ day, members, myId, cell, types, canEdit, groupId, canRequest, today, onClose, onPick, onRequest }: {
   day: string; members: { id: string; name: string }[]; myId?: string; cell: (userId: string, day: string) => ShiftType[];
   /** Los turnos del grupo, en su orden: así salen los bloques. */
   types: ShiftType[];
   canEdit: boolean; onClose: () => void; onPick: (userId: string, name: string) => void;
+  /** Pedir ese día (R1): si se puede pedir y no ha pasado. */
+  groupId: string; canRequest: boolean; today: string; onRequest: () => void;
 }) {
+  // Quién tiene pedido ese día: lo tuyo y, si se puede ver, lo de los demás (R7). La API ya filtra lo que no se ve.
+  const { data: requests } = useLoad(() => api.requests(groupId), [groupId]);
+  const asked = requests ? [
+    ...requests.mine.filter((r) => r.status === 'pending' || r.status === 'approved')
+      .map((r) => ({ id: r.id, userId: r.userId, name: 'Tú', shiftTypeId: r.shiftTypeId as string | null, from: r.from, to: r.to, status: r.status })),
+    ...requests.board.map((r) => ({ ...r, name: r.userName })),
+  ].filter((r) => r.from <= day && day <= r.to) : [];
+  const typeById = new Map(types.map((t) => [t.id, t]));
   // Quién trabaja ese día, agrupado por turno (en el orden de los turnos), y quién no.
   const shiftOf = (id: string) => cell(id, day).filter((t) => t.kind === 'shift');
   const people = members.filter((m) => m.id !== 'plan');
@@ -670,6 +688,27 @@ function DayList({ day, members, myId, cell, types, canEdit, onClose, onPick }: 
         })}
         {off.length > 0 && <Text style={styles.section}>No trabajan ({off.length})</Text>}
         {off.map((m) => person(m, true))}
+
+        <Text style={styles.section}>Lo tienen pedido{requests ? ` (${asked.length})` : ''}</Text>
+        {!requests && <ActivityIndicator />}
+        {requests && asked.length === 0 && <Text style={styles.hint}>Nadie tiene pedido este día.</Text>}
+        {asked.map((r) => {
+          const type = r.shiftTypeId ? typeById.get(r.shiftTypeId) : undefined;
+          return (
+            <View key={r.id} style={[styles.row, styles.actions, r.name === 'Tú' && local.mineRow]}>
+              <Cell types={type ? [type] : []} size={34} />
+              <View style={styles.flex}>
+                <Text style={[styles.rowTitle, r.name === 'Tú' && local.mineName]}>{r.name}</Text>
+                <Text style={styles.hint}>{type?.name ?? 'Libre'} · {r.status === 'approved' ? 'Aprobado' : 'Pendiente de aprobar'}</Text>
+              </View>
+            </View>
+          );
+        })}
+        {canRequest && day >= today && (
+          <Pressable style={[styles.button, { marginTop: 12 }]} onPress={onRequest}>
+            <Text style={styles.buttonText}>Pedir este día</Text>
+          </Pressable>
+        )}
         <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
       </ScrollView>
     </Modal>

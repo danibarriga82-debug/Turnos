@@ -85,7 +85,8 @@ export class RequestsController {
     const mine = await this.db.query<ShiftRequest>(
       `${REQUEST_SELECT} WHERE r.group_id = $1 AND r.user_id = app.current_user_id() ORDER BY r.created_at DESC LIMIT 100`, [groupId]);
     const pending = canApprove ? await this.db.query<ShiftRequest>(
-      `${REQUEST_SELECT} WHERE r.group_id = $1 AND r.status = 'pending' AND r.user_id <> app.current_user_id()
+      // Quien aprueba resuelve las de todos, también las suyas.
+      `${REQUEST_SELECT} WHERE r.group_id = $1 AND r.status = 'pending'
         ORDER BY r.start_day, r.created_at`, [groupId]) : [];
     const recent = canApprove ? await this.db.query<ShiftRequest>(
       `${REQUEST_SELECT} WHERE r.group_id = $1 AND r.status IN ('approved', 'rejected')
