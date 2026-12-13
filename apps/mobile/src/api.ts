@@ -447,6 +447,9 @@ export const api = {
     if (filter.status) query.push(`status=${filter.status}`);
     return request<HistoryPage>('GET', `/groups/${groupId}/history?${query.join('&')}`);
   },
+  /** Turnos en el calendario del móvil (U6): el enlace secreto, o uno nuevo. */
+  calendarFeed: () => request<{ token: string }>('GET', '/me/calendar-feed'),
+  resetCalendarFeed: () => request<{ token: string }>('POST', '/me/calendar-feed/reset'),
   /** Avisos en el móvil (N2): la dirección de este móvil. */
   registerPushToken: (token: string) => request<void>('PUT', '/me/push-token', { token }),
   unregisterPushToken: (token: string) => request<void>('DELETE', '/me/push-token', { token }),

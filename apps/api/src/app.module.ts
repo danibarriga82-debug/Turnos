@@ -21,6 +21,7 @@ import { RosterController } from './roster.controller.js';
 import { MemberSummaryController, PlaceholderSummaryController } from './summary.controller.js';
 import { ShiftTypesController } from './shift-types.controller.js';
 import { PushService, PushTokenController } from './push.js';
+import { CalendarController } from './calendar.js';
 import { MAILER, createConsoleMailer, createSmtpMailer, type Mailer } from './mail.js';
 import { APP_POOL, DbService } from './db/db.service.js';
 import { PgExceptionFilter } from './db/pg-exception.filter.js';
@@ -39,7 +40,7 @@ export class AppModule implements OnApplicationShutdown {
   static forRoot(config: ApiConfig, mailer?: Mailer): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController, ShiftTypesController, RosterController, PatternsController, HolidaysController, RequestsController, BalancesController, AllocationController, SwapsController, HistoryController, NotificationsController, ProfileController, MemberProfileController, MemberSummaryController, PlaceholderSummaryController, PushTokenController],
+      controllers: [HealthController, MeController, OrganizationsController, GroupsController, InvitationsController, ShiftTypesController, RosterController, PatternsController, HolidaysController, RequestsController, BalancesController, AllocationController, SwapsController, HistoryController, NotificationsController, ProfileController, MemberProfileController, MemberSummaryController, PlaceholderSummaryController, PushTokenController, CalendarController],
       providers: [
         { provide: API_CONFIG, useValue: config },
         // Dos conexiones separadas, con roles distintos (ADR 0002 y 0004).

@@ -13,6 +13,7 @@ import { migrate } from '@turnos/db/migrate';
 import { createApp } from '../src/app.js';
 import type { ApiConfig } from '../src/config.js';
 import { PushService, type PushMessage } from '../src/push.js';
+import { madridToUtc } from '../src/calendar.js';
 import { DbService } from '../src/db/db.service.js';
 import type { Mail } from '../src/mail.js';
 
@@ -2024,5 +2025,51 @@ describe('Qué se puede pedir al empezar', () => {
     const res = await call('POST', `/groups/${groupId}/requests/${id}/approve`, { cookie: ana, body: {} });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.status, 'approved');
+  });
+});
+
+describe('Turnos en el calendario del móvil (U6)', () => {
+  test('la hora de Madrid pasa a UTC, con el horario de verano', () => {
+    assert.equal(madridToUtc('2027-01-15', '07:00'), '20270115T060000Z');
+    assert.equal(madridToUtc('2027-07-15', '07:00'), '20270715T050000Z');
+    assert.equal(madridToUtc('2027-01-15', '07:00', 1), '20270116T060000Z');
+  });
+
+  test('cada uno, sus turnos y ausencias; el enlace se puede cambiar', async () => {
+    const groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo calendario' } })).body.id as string;
+    const types: Record<string, string> = {};
+    for (const t of (await call('GET', `/groups/${groupId}/shift-types`, { cookie: ana })).body as { id: string; name: string }[]) types[t.name] = t.id;
+    const anaId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'ana@example.com'`))[0]![0]!;
+    assert.equal((await call('PATCH', `/groups/${groupId}/shift-types/${types['Noche']}`, { cookie: ana, body: { startsAt: '22:00', endsAt: '07:00' } })).status, 200);
+    const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const [night, holiday, free] = [inDays(10), inDays(11), inDays(12)];
+    for (const [day, name] of [[night, 'Noche'], [holiday, 'Vacaciones'], [free, 'Libre']] as const) {
+      const res = await call('PUT', `/groups/${groupId}/roster/${anaId}/${day}`, { cookie: ana, body: { shiftTypeIds: [types[name]] } });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+    }
+    const token = (await call('GET', '/me/calendar-feed', { cookie: ana })).body.token as string;
+    assert.match(token, /^[a-f0-9]{64}$/);
+    assert.equal((await call('GET', '/me/calendar-feed', { cookie: ana })).body.token, token);
+    assert.equal((await call('GET', '/me/calendar-feed')).status, 401);
+
+    // Sin sesión: lo abre el calendario del móvil.
+    const res = await fetch(`${base}/calendar/${token}.ics`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /text\/calendar/);
+    const ics = (await res.text()).replace(/\r\n /g, '');
+    assert.ok(ics.startsWith('BEGIN:VCALENDAR'));
+    // La noche acaba al día siguiente; las vacaciones, todo el día; «Libre» no sale.
+    assert.ok(ics.includes(`DTSTART:${madridToUtc(night, '22:00')}`), ics);
+    assert.ok(ics.includes(`DTEND:${madridToUtc(night, '07:00', 1)}`), ics);
+    assert.ok(ics.includes('SUMMARY:Noche · Grupo calendario'), ics);
+    assert.ok(ics.includes(`DTSTART;VALUE=DATE:${holiday.replace(/-/g, '')}`), ics);
+    assert.ok(!ics.includes(`${groupId}-${free}`), ics);
+
+    // Un enlace nuevo: el anterior deja de valer.
+    const fresh = (await call('POST', '/me/calendar-feed/reset', { cookie: ana })).body.token as string;
+    assert.notEqual(fresh, token);
+    assert.equal((await fetch(`${base}/calendar/${token}.ics`)).status, 404);
+    assert.equal((await fetch(`${base}/calendar/${fresh}.ics`)).status, 200);
+    assert.equal((await fetch(`${base}/calendar/nada.ics`)).status, 404);
   });
 });
