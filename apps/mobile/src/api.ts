@@ -80,6 +80,13 @@ export interface SwapsOverview extends SwapSettings {
   pending: ShiftSwap[]; recent: ShiftSwap[];
 }
 /** Histórico de solicitudes e intercambios (R11). */
+/** Comparativa entre empleados (R11b): días pedidos en un año, aprobados y pendientes, por permiso. */
+export interface Comparison {
+  year: number;
+  years: number[];
+  types: { id: string; name: string; color: string }[];
+  people: { id: string; name: string; items: { shiftTypeId: string; approved: number; pending: number }[] }[];
+}
 export interface HistoryFilter { userId?: string; year?: number; status?: ShiftRequest['status'] }
 export interface HistoryPage {
   canSeeAll: boolean;
@@ -420,6 +427,7 @@ export const api = {
     if (filter.status) query.push(`status=${filter.status}`);
     return request<HistoryPage>('GET', `/groups/${groupId}/history?${query.join('&')}`);
   },
+  compare: (groupId: string, year: number) => request<Comparison>('GET', `/groups/${groupId}/history/compare?year=${year}`),
   swaps: (groupId: string) => request<SwapsOverview>('GET', `/groups/${groupId}/swaps`),
   proposeSwap: (groupId: string, input: { partnerId: string; dayA: string; dayB: string; note?: string }) =>
     request<ShiftSwap>('POST', `/groups/${groupId}/swaps`, input),

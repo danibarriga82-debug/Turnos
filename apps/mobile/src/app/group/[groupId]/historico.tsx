@@ -1,8 +1,9 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../../ui';
 import { api, errorMessage, type HistoryFilter, type HistoryPage } from '../../../api';
+import { Dropdown } from '../../../Dropdown';
 import { RequestSummary } from '../../../requests';
 import { Screen } from '../../../Screen';
 import { styles } from '../../../styles';
@@ -19,6 +20,7 @@ const STATUS_LABEL = { pending: 'Pendientes', approved: 'Aprobadas', rejected: '
  */
 export default function HistoryScreen() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  const router = useRouter();
   const [filter, setFilter] = useState<HistoryFilter>({});
   const [page, setPage] = useState<HistoryPage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,17 @@ export default function HistoryScreen() {
           <Text style={styles.hint}>
             {page.canSeeAll ? 'Solicitudes de días libres e intercambios de turno de todo el grupo.' : 'Tus solicitudes de días libres y tus intercambios de turno.'}
           </Text>
-          {page.canSeeAll && page.people.length > 0 && chips('userId', 'Empleado', page.people.map((p) => ({ value: p.id, text: p.name })))}
+          {page.canSeeAll && (
+            <Pressable style={styles.buttonSecondary}
+              onPress={() => router.push({ pathname: '/group/[groupId]/comparativa', params: { groupId } })}>
+              <Text style={styles.buttonSecondaryText}>Comparar empleados</Text>
+            </Pressable>
+          )}
+          {page.canSeeAll && page.people.length > 0 && (
+            <Dropdown label="Empleado" value={filter.userId}
+              options={[{ value: undefined, text: 'Todos los empleados' }, ...page.people.map((p) => ({ value: p.id as string | undefined, text: p.name }))]}
+              onChange={(userId) => void load({ ...filter, userId })} />
+          )}
           {page.years.length > 1 && chips('year', 'Año', page.years.map((y) => ({ value: y, text: String(y) })))}
           {(page.entries.length > 0 || filtered) && chips('status', 'Resultado', STATUSES.map((s) => ({ value: s, text: STATUS_LABEL[s] })))}
 
