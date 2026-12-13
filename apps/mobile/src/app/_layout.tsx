@@ -1,9 +1,10 @@
-import { colors } from '../theme';
+import { colors, modeFrom, setThemeMode, themed, themeMode, tone } from '../theme';
 import { GroupTitle } from '../OrgTitle';
-import { Stack } from 'expo-router';
+import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, View, useColorScheme } from 'react-native';
+import { useAppearance } from '../appearance';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
 
@@ -33,6 +34,23 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 export default function RootLayout() {
   const { data: session, isPending } = authClient.useSession();
 
+  // Modo noche: el elegido en «Mi perfil», o el del teléfono. Al cambiar, toda
+  // la app se vuelve a pintar con los colores nuevos (key={mode}) y se vuelve
+  // a la pantalla en la que se estaba.
+  const { appearance, loaded } = useAppearance();
+  const system = useColorScheme();
+  const mode = appearance === 'system' ? modeFrom(system) : appearance;
+  const changed = mode !== themeMode();
+  setThemeMode(mode);
+  const pathname = usePathname();
+  const returnTo = useRef<string | null>(null);
+  if (changed) returnTo.current = pathname;
+  useEffect(() => {
+    const target = returnTo.current;
+    returnTo.current = null;
+    if (target && target !== '/') setTimeout(() => router.push(target as never), 0);
+  }, [mode]);
+
   // La rueda de espera solo se ve al abrir la app. Better Auth vuelve a
   // comprobar la sesión cada vez que la app vuelve a primer plano (por ejemplo,
   // al volver de Gmail con el código) y, sin sesión, la marca otra vez como
@@ -43,12 +61,12 @@ export default function RootLayout() {
     if (!isPending) setLoadedOnce(true);
   }, [isPending]);
 
-  if (!loadedOnce && isPending) {
+  if ((!loadedOnce && isPending) || !loaded) {
     return <View style={styles.center}><ActivityIndicator /></View>;
   }
 
   return (
-    <>
+    <View key={mode} style={styles.screen}>
       <Stack screenOptions={({ route }) => {
         // En las pantallas de un grupo, la foto de su organización en la cabecera (U2).
         const groupId = (route.params as { groupId?: string } | undefined)?.groupId;
@@ -59,6 +77,7 @@ export default function RootLayout() {
           headerTitleStyle: { color: colors.navy, fontWeight: '600' },
           headerShadowVisible: false,
           headerBackground: () => <View style={header.background} />,
+          contentStyle: { backgroundColor: colors.bg },
           ...(groupId ? { headerTitle: ({ children }: { children: string }) => <GroupTitle groupId={groupId}>{children}</GroupTitle> } : null),
         };
       }}>
@@ -94,11 +113,11 @@ export default function RootLayout() {
         </Stack.Protected>
         <Stack.Screen name="unirse" options={{ title: 'Unirse a un grupo' }} />
       </Stack>
-      <StatusBar style="auto" />
-    </>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+    </View>
   );
 }
 
-const header = StyleSheet.create({
-  background: { flex: 1, backgroundColor: '#fff', borderBottomWidth: 3, borderBottomColor: colors.orange },
-});
+const header = themed(() => StyleSheet.create({
+  background: { flex: 1, backgroundColor: tone('#fff'), borderBottomWidth: 3, borderBottomColor: colors.orange },
+}));

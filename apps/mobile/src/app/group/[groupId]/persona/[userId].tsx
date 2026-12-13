@@ -1,6 +1,7 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage } from '../../../../api';
 import { Avatar } from '../../../../Avatar';
@@ -8,6 +9,7 @@ import { toSpanishDate } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
+import { themed, tone } from '../../../../theme';
 
 /** Perfil de un miembro (U1), para quien lo administra. Lo rellena la propia persona. */
 export default function MemberProfileScreen() {
@@ -108,9 +110,9 @@ export default function MemberProfileScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   top: { alignItems: 'center', gap: 6, marginBottom: 8 },
-  empty: { color: '#999' },
+  empty: { color: tone('#999') },
   admin: { marginTop: 16 },
   remove: { marginTop: 32 },
-});
+}));

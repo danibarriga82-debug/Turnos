@@ -1,6 +1,7 @@
 import { Link, Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { api, errorMessage } from '../api';
 import { authClient } from '../auth-client';
 import { styles } from '../styles';
@@ -9,6 +10,7 @@ import { useLoad } from '../useLoad';
 import { NotificationBell } from '../NotificationBell';
 import { Screen } from '../Screen';
 import { Avatar } from '../Avatar';
+import { themed } from '../theme';
 
 const ROLE_LABEL = { org_admin: 'Administrador', member: 'Miembro' } as const;
 
@@ -70,7 +72,7 @@ export default function HomeScreen() {
   );
 }
 
-const home = StyleSheet.create({
+const home = themed(() => StyleSheet.create({
   left: { textAlign: 'left', marginTop: 2 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 },
-});
+}));

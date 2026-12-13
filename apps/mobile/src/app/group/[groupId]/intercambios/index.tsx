@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftSwap } from '../../../../api';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { SwapCard } from '../../../../swaps';
 import { useLoad } from '../../../../useLoad';
+import { themed, tone } from '../../../../theme';
 
 /**
  * Intercambio de turnos (R10): proponer, contestar los que te proponen y, para
@@ -157,8 +159,8 @@ export default function SwapsScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  yes: { backgroundColor: '#1b7f3b' },
-  no: { borderColor: '#c62828' },
+const local = themed(() => StyleSheet.create({
+  yes: { backgroundColor: tone('#1b7f3b') },
+  no: { borderColor: tone('#c62828') },
   left: { textAlign: 'left', marginTop: 0 },
-});
+}));

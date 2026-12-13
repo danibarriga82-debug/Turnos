@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { showAlert } from '../alert';
 import { api, errorMessage, type Profile } from '../api';
 import { authClient } from '../auth-client';
@@ -9,6 +10,8 @@ import { pickPhoto } from '../photo';
 import { Screen } from '../Screen';
 import { styles } from '../styles';
 import { useLoad } from '../useLoad';
+import { colors, themed } from '../theme';
+import { setAppearance, useAppearance, type Appearance } from '../appearance';
 
 /**
  * Mi perfil (U1): nombre, foto, puesto, carnet profesional y fecha de
@@ -130,6 +133,8 @@ export default function MyProfileScreen() {
           </Pressable>
           <Text style={styles.hint}>Tu perfil solo lo ven tú y los administradores de tus grupos y organizaciones.</Text>
 
+          <AppearancePicker />
+
           <Pressable style={local.delete} onPress={confirmDelete} disabled={busy !== null} accessibilityRole="button">
             {busy === 'delete' ? <ActivityIndicator /> : <Text style={[styles.link, styles.danger]}>Borrar mi cuenta</Text>}
           </Pressable>
@@ -140,10 +145,43 @@ export default function MyProfileScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const APPEARANCES: { value: Appearance; label: string }[] = [
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+  { value: 'system', label: 'Como el teléfono' },
+];
+
+/** Modo noche: se guarda en este teléfono, no en la cuenta. */
+function AppearancePicker() {
+  const { appearance } = useAppearance();
+  return (
+    <View>
+      <Text style={styles.section}>Modo noche</Text>
+      <View style={local.tabs}>
+        {APPEARANCES.map((a) => (
+          <Pressable key={a.value} style={[local.tab, appearance === a.value && local.tabActive]} onPress={() => setAppearance(a.value)}
+            accessibilityRole="button" accessibilityState={{ selected: appearance === a.value }}>
+            <Text style={[local.tabText, appearance === a.value && local.tabTextActive]}>{a.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={[styles.hint, local.tabsHint]}>
+        «Oscuro» pone la app con fondo oscuro, más cómoda de noche. «Como el teléfono» cambia sola cuando el teléfono pasa a modo oscuro. Solo cambia en este teléfono.
+      </Text>
+    </View>
+  );
+}
+
+const local = themed(() => StyleSheet.create({
+  tabs: { flexDirection: 'row', backgroundColor: colors.soft, borderRadius: 8, padding: 3, marginTop: 8 },
+  tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 6 },
+  tabActive: { backgroundColor: colors.buttonBg },
+  tabText: { fontSize: 14, color: colors.muted },
+  tabTextActive: { color: '#fff', fontWeight: '600' },
+  tabsHint: { marginTop: 6 },
   photo: { alignItems: 'center', gap: 4, marginTop: 8 },
   center: { textAlign: 'center' },
   label: { fontSize: 15, fontWeight: '600', marginTop: 8 },
   save: { marginTop: 12 },
   delete: { marginTop: 32 },
-});
+}));

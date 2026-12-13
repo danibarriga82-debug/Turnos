@@ -1,7 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './ui';
 import type { BalanceItem, ShiftRequest, ShiftType } from './api';
 import { toSpanishDate } from './calendar';
 import { ShiftChip } from './ShiftChip';
+import { themed, tone } from './theme';
 
 /** Cómo se llama cada estado de una solicitud y su color. */
 export const STATUS: Record<ShiftRequest['status'], { label: string; color: string; background: string }> = {
@@ -33,6 +35,8 @@ export function RequestSummary({ request, type, typeName, showName, children }: 
   request: ShiftRequest; type: ShiftType | undefined; /** Nombre, si el tipo ya está retirado. */ typeName?: string; showName: boolean; children?: React.ReactNode;
 }) {
   const status = STATUS[request.status];
+  const statusColor = tone(status.color);
+  const statusBackground = tone(status.background);
   return (
     <View style={card.box}>
       <View style={card.top}>
@@ -42,7 +46,7 @@ export function RequestSummary({ request, type, typeName, showName, children }: 
           <Text style={showName ? card.what : card.name}>{type?.name ?? typeName ?? 'Turno o ausencia retirado'}</Text>
           <Text style={card.days}>{requestDays(request)}</Text>
         </View>
-        <Text style={[card.status, { color: status.color, backgroundColor: status.background }]}>{status.label}</Text>
+        <Text style={[card.status, { color: statusColor, backgroundColor: statusBackground }]}>{status.label}</Text>
       </View>
       {request.note && <Text style={card.note}>«{request.note}»</Text>}
       {request.status === 'pending' && request.balance && (
@@ -61,16 +65,16 @@ export function RequestSummary({ request, type, typeName, showName, children }: 
   );
 }
 
-const card = StyleSheet.create({
-  box: { borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12, padding: 14, gap: 8, backgroundColor: '#fff' },
+const card = themed(() => StyleSheet.create({
+  box: { borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 12, padding: 14, gap: 8, backgroundColor: tone('#fff') },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   texts: { flex: 1, gap: 2 },
-  name: { fontSize: 16, fontWeight: '600', color: '#111' },
-  what: { fontSize: 15, color: '#333' },
-  days: { fontSize: 14, color: '#555' },
+  name: { fontSize: 16, fontWeight: '600', color: tone('#111') },
+  what: { fontSize: 15, color: tone('#333') },
+  days: { fontSize: 14, color: tone('#555') },
   status: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
-  note: { fontSize: 14, color: '#444', fontStyle: 'italic' },
-  resolution: { fontSize: 13, color: '#666' },
-  balance: { fontSize: 13, color: '#1b4f9c' },
-  over: { color: '#c62828', fontWeight: '600' },
-});
+  note: { fontSize: 14, color: tone('#444'), fontStyle: 'italic' },
+  resolution: { fontSize: 13, color: tone('#666') },
+  balance: { fontSize: 13, color: tone('#1b4f9c') },
+  over: { color: tone('#c62828'), fontWeight: '600' },
+}));

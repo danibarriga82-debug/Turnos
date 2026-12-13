@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type DayKind, type Member, type ShiftRequest } from '../../../../api';
 import { toSpanishDate } from '../../../../calendar';
@@ -8,6 +9,7 @@ import { RequestSummary, STATUS, requestDays } from '../../../../requests';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
+import { themed, tone } from '../../../../theme';
 
 /**
  * Solicitudes del grupo (R1, R2): pedir, las mías y, para quien aprueba, las
@@ -158,7 +160,7 @@ export default function RequestsScreen() {
                       <Text style={styles.rowTitle}>{e.userName}</Text>
                       <Text style={styles.hint}>{type ? `${type.name} · ` : ''}{requestDays(e)}</Text>
                     </View>
-                    <Text style={[local.badge, { color: STATUS[e.status].color, backgroundColor: STATUS[e.status].background }]}>
+                    <Text style={[local.badge, { color: tone(STATUS[e.status].color), backgroundColor: tone(STATUS[e.status].background) }]}>
                       {STATUS[e.status].label}
                     </Text>
                   </View>
@@ -245,23 +247,23 @@ export default function RequestsScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  approve: { backgroundColor: '#1b7f3b' },
-  reject: { borderColor: '#c62828' },
+const local = themed(() => StyleSheet.create({
+  approve: { backgroundColor: tone('#1b7f3b') },
+  reject: { borderColor: tone('#c62828') },
   left: { textAlign: 'left', marginTop: 0 },
   pickTitle: { fontWeight: '600', marginTop: 8 },
-  option: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
-  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
-  check: { color: '#1a5cf6', fontSize: 18, fontWeight: '700' },
-  full: { fontSize: 13, color: '#c62828', fontWeight: '600' },
-  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#eef1f5' },
+  option: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
+  optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
+  check: { color: tone('#1a5cf6'), fontSize: 18, fontWeight: '700' },
+  full: { fontSize: 13, color: tone('#c62828'), fontWeight: '600' },
+  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: tone('#eef1f5') },
   badge: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   limit: { width: 110, textAlign: 'center' },
-  ranking: { backgroundColor: '#f4f7fb', borderRadius: 8, padding: 8, gap: 2 },
-  rankingTitle: { fontSize: 13, fontWeight: '600', color: '#333' },
-  rankingRow: { fontSize: 13, color: '#444' },
-  rankingMe: { fontWeight: '700', color: '#111' },
-});
+  ranking: { backgroundColor: tone('#f4f7fb'), borderRadius: 8, padding: 8, gap: 2 },
+  rankingTitle: { fontSize: 13, fontWeight: '600', color: tone('#333') },
+  rankingRow: { fontSize: 13, color: tone('#444') },
+  rankingMe: { fontWeight: '700', color: tone('#111') },
+}));
 
 /** Cómo se explica cuántos días de ese tipo ha librado cada persona (R9). */
 const KIND: Record<DayKind, (n: number) => string> = {

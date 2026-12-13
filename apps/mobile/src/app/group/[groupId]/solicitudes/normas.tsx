@@ -1,11 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { api, errorMessage, type AllocationSettings, type Criterion, type DayKind } from '../../../../api';
 import { fromSpanishDate, toSpanishDate } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
+import { themed, tone } from '../../../../theme';
 
 const DAYS: { value: DayKind; label: string; hint: string }[] = [
   { value: 'weekend', label: 'Fines de semana y festivos', hint: 'Si piden un sábado, domingo o festivo, va antes quien menos ha librado.' },
@@ -220,19 +222,19 @@ export default function AllocationScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  level: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
+const local = themed(() => StyleSheet.create({
+  level: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   question: { fontWeight: '600', marginTop: 4 },
   permits: { gap: 8 },
   permit: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  position: { width: 24, fontSize: 16, fontWeight: '600', color: '#555' },
-  arrow: { fontSize: 18, color: '#1a5cf6', paddingHorizontal: 8 },
-  off: { color: '#c5ccd6' },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
-  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
-  check: { color: '#1a5cf6', fontSize: 18, fontWeight: '700' },
+  position: { width: 24, fontSize: 16, fontWeight: '600', color: tone('#555') },
+  arrow: { fontSize: 18, color: tone('#1a5cf6'), paddingHorizontal: 8 },
+  off: { color: tone('#c5ccd6') },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
+  optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
+  check: { color: tone('#1a5cf6'), fontSize: 18, fontWeight: '700' },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   date: { width: 130, textAlign: 'center' },
-  save: { color: '#1a5cf6', fontSize: 15 },
-});
+  save: { color: tone('#1a5cf6'), fontSize: 15 },
+}));

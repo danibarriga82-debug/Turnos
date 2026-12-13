@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Text } from '../../../../ui';
 import { api } from '../../../../api';
 import { Screen } from '../../../../Screen';
 import { ShiftChip } from '../../../../ShiftChip';

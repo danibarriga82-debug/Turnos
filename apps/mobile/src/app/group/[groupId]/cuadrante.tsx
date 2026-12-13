@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../../ui';
 import { showAlert } from '../../../alert';
 import { api, errorMessage, type GroupSettings, type Holiday, type RestWarning, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
 import { authClient } from '../../../auth-client';
@@ -11,7 +12,7 @@ import {
 import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
 import { Screen } from '../../../Screen';
 import { abbrOf, hoursLabel, textColorOn } from '../../../shift-types';
-import { colors } from '../../../theme';
+import { colors, themed, tone } from '../../../theme';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 
@@ -184,7 +185,7 @@ export default function RosterScreen() {
       )}
 
       <Text style={styles.hint}>
-        Los días en blanco son libres.
+        Los días vacíos son libres.
         {mode === 'year' ? ' Toca un mes para verlo en grande.'
           : current === 'mine' && canSeeGroup && rows.length > 1 ? ' Toca un día para ver quién trabaja.'
           : group.permissions.editRoster ? ' Toca una casilla para cambiarla.' : ''}
@@ -306,7 +307,7 @@ function MyYear({ days, today, cell, onPressMonth }: {
                 const types = cell(d.key);
                 return (
                   <View key={d.key} style={local.miniCell}>
-                    <View style={[local.miniDot, { backgroundColor: types[0]?.color ?? (d.weekday >= 5 ? '#eceef1' : '#f6f7f9') },
+                    <View style={[local.miniDot, { backgroundColor: types[0]?.color ?? (d.weekday >= 5 ? tone('#eceef1') : tone('#f6f7f9')) },
                       d.key === today && local.miniToday]} />
                   </View>
                 );
@@ -368,7 +369,7 @@ function RestWarnings({ warnings, rowName, settings }: {
       <Text style={[styles.rowTitle, { fontWeight: '600' }]}>Avisos de descanso y horas</Text>
       {warnings.slice(0, MAX).map((w) => (
         <Text key={`${w.owner}${w.day}${w.kind}`} style={styles.hint}>
-          <Text style={{ fontWeight: '600', color: '#333' }}>{rowName(w.owner)}</Text>
+          <Text style={{ fontWeight: '600', color: tone('#333') }}>{rowName(w.owner)}</Text>
           {w.kind === 'rest'
             ? `, ${shortDate(w.day)}: ${w.hours <= 0 ? 'el turno se solapa con el anterior' : `solo ${w.hours} h de descanso`} (mínimo ${settings.minRestHours} h)`
             : `, semana del ${shortDate(w.day)}: ${w.hours} h (máximo ${settings.maxWeekHours} h)`}
@@ -402,7 +403,7 @@ function DayBox({ day, today, types, warn = false, onPress }: {
 }) {
   const shown = types.slice(0, 2);
   const single = shown.length === 1 ? shown[0]! : null;
-  const ink = single ? textColorOn(single.color) : '#333';
+  const ink = single ? textColorOn(single.color) : tone('#333');
   const holiday = useHoliday(day.key);
   return (
     <Pressable onPress={onPress} accessibilityLabel={holiday ? `${day.number}, festivo: ${holiday.map((h) => h.name).join(', ')}` : undefined}
@@ -590,7 +591,7 @@ function GroupTable({ days, today, members, myId, cell, compact, fit = false, wa
             <View key={m.id} style={[{ flexDirection: 'row' }, m.id === myId && local.mineRow]}>
               {days.map((d) => compact ? (
                 <View key={d.key} style={[local.compactCell, d.number === 1 && local.monthStart]}>
-                  <View style={[local.compactBar, { backgroundColor: cell(m.id, d.key)[0]?.color ?? (d.weekday >= 5 ? '#eceef1' : '#f6f7f9') },
+                  <View style={[local.compactBar, { backgroundColor: cell(m.id, d.key)[0]?.color ?? (d.weekday >= 5 ? tone('#eceef1') : tone('#f6f7f9')) },
                     d.key === today && local.miniToday]} />
                 </View>
               ) : (
@@ -650,7 +651,7 @@ function DayList({ day, members, myId, cell, types, canEdit, onClose, onPick }: 
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Text style={styles.title}>{capitalize(dayTitle(day))}</Text>
         <HolidayName day={day} />
         {members.length === 0 && <Text style={styles.hint}>{EMPTY_GROUP}</Text>}
@@ -778,7 +779,7 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{placeholder.name}</Text>
 
         <Text style={styles.section}>Nombre</Text>
@@ -894,7 +895,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, settings, onClo
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <Text style={styles.title}>{capitalize(dayTitle(editing.day))}</Text>
         <HolidayName day={editing.day} />
         <Text style={styles.subtitle}>{editing.name}</Text>
@@ -996,9 +997,9 @@ function RosterSettings({ groupId, settings, onChanged }: { groupId: string; set
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   arrow: { paddingHorizontal: 14, paddingVertical: 4 },
-  arrowText: { fontSize: 28, color: '#1a5cf6' },
+  arrowText: { fontSize: 28, color: tone('#1a5cf6') },
   // Calendario del mes: ocupa casi todo el ancho (se come parte del margen de la pantalla).
   monthGrid: { marginHorizontal: -16 },
   monthRow: { flexDirection: 'row' },
@@ -1007,16 +1008,16 @@ const local = StyleSheet.create({
   fitCell: { padding: 2, alignItems: 'stretch' },
   fill: { flex: 1, borderRadius: 6, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   dayBox: { height: 62, margin: 2, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  emptyDay: { backgroundColor: '#f6f7f9' },
+  emptyDay: { backgroundColor: tone('#f6f7f9') },
   // Azul marino: el naranja no se distingue sobre turnos naranjas (Mañana).
   todayBox: { borderWidth: 3, borderColor: colors.navy },
   boxNumber: { position: 'absolute', top: 3, left: 5, fontSize: 12, fontWeight: '600' },
-  warnBadge: { position: 'absolute', top: 3, right: 3, width: 16, height: 16, borderRadius: 8, backgroundColor: '#f57c00',
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#fff' },
+  warnBadge: { position: 'absolute', top: 3, right: 3, width: 16, height: 16, borderRadius: 8, backgroundColor: tone('#f57c00'),
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: tone('#fff') },
   warnBadgeSmall: { top: 1, right: 1, width: 12, height: 12, borderRadius: 6 },
   warnBadgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   hoursInput: { width: 70, textAlign: 'center', paddingVertical: 8 },
-  warnBox: { backgroundColor: '#fff4e5', borderRadius: 8, padding: 10, gap: 4, marginTop: 8 },
+  warnBox: { backgroundColor: tone('#fff4e5'), borderRadius: 8, padding: 10, gap: 4, marginTop: 8 },
   // Festivo (H1): el número en blanco sobre rojo, para que se lea sobre cualquier color.
   boxNumberHoliday: { color: '#fff', backgroundColor: HOLIDAY_RED, borderRadius: 4, paddingHorizontal: 3, overflow: 'hidden' },
   holidayText: { color: HOLIDAY_RED, fontWeight: '700' },
@@ -1029,37 +1030,37 @@ const local = StyleSheet.create({
   periodTitle: { textAlign: 'center', marginTop: 0 },
   todayText: { color: colors.orange, fontWeight: '700' },
   weekDayLabel: { width: 32, alignItems: 'center' },
-  weekDayNumber: { fontSize: 18, fontWeight: '600', color: '#333' },
+  weekDayNumber: { fontSize: 18, fontWeight: '600', color: tone('#333') },
   yearGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
   miniMonth: { width: '47%' },
   miniTitle: { fontSize: 14, fontWeight: '600', textTransform: 'capitalize', marginBottom: 4 },
   miniCell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 1.5 },
   miniDot: { flex: 1, borderRadius: 3 },
   miniToday: { borderWidth: 2, borderColor: colors.navy },
-  monthHeader: { alignItems: 'flex-start', paddingLeft: 2, borderLeftWidth: 1, borderLeftColor: '#ddd' },
-  monthHeaderText: { fontSize: 12, color: '#1a5cf6', textTransform: 'capitalize' },
+  monthHeader: { alignItems: 'flex-start', paddingLeft: 2, borderLeftWidth: 1, borderLeftColor: tone('#ddd') },
+  monthHeaderText: { fontSize: 12, color: tone('#1a5cf6'), textTransform: 'capitalize' },
   compactCell: { width: COMPACT, height: COMPACT_ROW, paddingVertical: 3, paddingHorizontal: 0.5 },
   compactBar: { flex: 1, borderRadius: 1 },
-  monthStart: { borderLeftWidth: 1, borderLeftColor: '#ddd' },
-  tabs: { flexDirection: 'row', backgroundColor: '#eef1f5', borderRadius: 8, padding: 3 },
+  monthStart: { borderLeftWidth: 1, borderLeftColor: tone('#ddd') },
+  tabs: { flexDirection: 'row', backgroundColor: tone('#eef1f5'), borderRadius: 8, padding: 3 },
   tab: { flex: 1, paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
-  tabActive: { backgroundColor: '#fff' },
-  tabText: { fontSize: 15, color: '#555' },
-  tabTextActive: { color: '#111', fontWeight: '600' },
+  tabActive: { backgroundColor: tone('#fff') },
+  tabText: { fontSize: 15, color: tone('#555') },
+  tabTextActive: { color: tone('#111'), fontWeight: '600' },
   chip: { borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 13, fontWeight: '700' },
   chipTextSmall: { fontSize: 11, fontWeight: '700' },
   week: { flexDirection: 'row', flexWrap: 'wrap' },
-  weekday: { fontSize: 12, color: '#777', textAlign: 'center' },
-  dayNumber: { fontSize: 13, color: '#333' },
+  weekday: { fontSize: 12, color: tone('#777'), textAlign: 'center' },
+  dayNumber: { fontSize: 13, color: tone('#333') },
   today: { color: '#fff', backgroundColor: colors.orange, borderRadius: 10, overflow: 'hidden', paddingHorizontal: 5 },
-  weekend: { backgroundColor: '#f5f6f8' },
+  weekend: { backgroundColor: tone('#f5f6f8') },
   headerCell: { height: 40, justifyContent: 'center', alignItems: 'center' },
   nameCell: { height: CELL, justifyContent: 'center', paddingRight: 6 },
   // Tu propia fila en el cuadrante del grupo, para encontrarla de un vistazo.
   mineRow: { backgroundColor: colors.blueSoft },
   mineName: { color: colors.blue, fontWeight: '700', paddingLeft: 4 },
-  mineWeekend: { backgroundColor: '#d9e4fd' },
+  mineWeekend: { backgroundColor: tone('#d9e4fd') },
   // Un nombre que se puede tocar para ver su histórico.
   nameLink: { textDecorationLine: 'underline' },
   // La lista de un día: un bloque por turno.
@@ -1067,6 +1068,6 @@ const local = StyleSheet.create({
   shiftGroupTitle: { fontSize: 14, fontWeight: '600', color: colors.muted, marginTop: 8 },
   tableCell: { height: CELL, alignItems: 'center', justifyContent: 'center' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  optionOn: { backgroundColor: '#e8effe' },
-  check: { fontSize: 18, color: '#1a5cf6', fontWeight: '700' },
-});
+  optionOn: { backgroundColor: tone('#e8effe') },
+  check: { fontSize: 18, color: tone('#1a5cf6'), fontWeight: '700' },
+}));

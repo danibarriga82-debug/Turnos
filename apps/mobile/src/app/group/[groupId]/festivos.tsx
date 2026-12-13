@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../../ui';
 import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { fromSpanishDate } from '../../../calendar';
@@ -8,6 +9,7 @@ import { HOLIDAY_RED, REGIONS, SCOPE_LABEL, holidayDate, regionName } from '../.
 import { Screen } from '../../../Screen';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { themed, tone } from '../../../theme';
 
 /**
  * Festivos del grupo (F3, H1): marcarlos o no, de qué comunidad, y los
@@ -113,7 +115,7 @@ export default function HolidaysScreen() {
 
       {picking && (
         <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPicking(false)} visible>
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
             <Text style={styles.title}>Comunidad autónoma</Text>
             {[{ code: null, name: 'Ninguna (solo los de toda España)' }, ...REGIONS].map((r) => (
               <Pressable key={r.code ?? 'none'} style={[styles.row, styles.actions, settings.holidayRegion === r.code && local.on]}
@@ -130,10 +132,10 @@ export default function HolidaysScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  arrow: { fontSize: 28, color: '#1a5cf6' },
+const local = themed(() => StyleSheet.create({
+  arrow: { fontSize: 28, color: tone('#1a5cf6') },
   yearArrow: { paddingHorizontal: 14 },
   date: { width: 96, color: HOLIDAY_RED, fontWeight: '600' },
-  on: { backgroundColor: '#e8effe' },
-  check: { fontSize: 18, color: '#1a5cf6', fontWeight: '700' },
-});
+  on: { backgroundColor: tone('#e8effe') },
+  check: { fontSize: 18, color: tone('#1a5cf6'), fontWeight: '700' },
+}));

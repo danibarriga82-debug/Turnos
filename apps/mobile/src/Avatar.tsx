@@ -1,4 +1,6 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { Text } from './ui';
+import { themed, tone } from './theme';
 
 /** Colores para el círculo con iniciales, según el nombre. */
 const COLORS = ['#1a5cf6', '#8250df', '#1b7f3b', '#bf3989', '#9a6700', '#0a7ea4', '#cf222e'];
@@ -16,8 +18,8 @@ export function Avatar({ photo, name, size = 48 }: { photo: string | null | unde
   );
 }
 
-const avatar = StyleSheet.create({
-  image: { backgroundColor: '#eee' },
+const avatar = themed(() => StyleSheet.create({
+  image: { backgroundColor: tone('#eee') },
   initials: { alignItems: 'center', justifyContent: 'center' },
   text: { color: '#fff', fontWeight: '700' },
-});
+}));

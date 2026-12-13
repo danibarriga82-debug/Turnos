@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Text, TextInput } from './ui';
 import { authClient } from './auth-client';
 import { API_URL } from './config';
 import { styles } from './styles';

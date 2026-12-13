@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './ui';
 import { api } from './api';
+import { themed, tone } from './theme';
 
 /** Cada cuánto se miran los avisos nuevos con la pantalla abierta. */
 const EVERY_MS = 60_000;
@@ -29,7 +31,7 @@ export function NotificationBell() {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10}
       onPress={() => router.push('/avisos')} style={({ pressed }) => [bell.box, pressed && bell.pressed]}>
-      <Ionicons name={unread > 0 ? 'notifications' : 'notifications-outline'} size={26} color={unread > 0 ? '#d32f2f' : '#0a1a4f'} />
+      <Ionicons name={unread > 0 ? 'notifications' : 'notifications-outline'} size={26} color={unread > 0 ? tone('#d32f2f') : tone('#0a1a4f')} />
       {unread > 0 && (
         <View style={bell.badge}>
           <Text style={bell.count}>{unread > 99 ? '99+' : unread}</Text>
@@ -39,12 +41,12 @@ export function NotificationBell() {
   );
 }
 
-const bell = StyleSheet.create({
+const bell = themed(() => StyleSheet.create({
   box: { paddingHorizontal: 8, paddingVertical: 4 },
   pressed: { opacity: 0.6 },
   badge: {
     position: 'absolute', top: -2, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
-    backgroundColor: '#d32f2f', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff',
+    backgroundColor: tone('#d32f2f'), alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: tone('#fff'),
   },
   count: { color: '#fff', fontSize: 11, fontWeight: '700' },
-});
+}));

@@ -1,12 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../../ui';
 import { api, errorMessage, type BalanceCounts, type ShiftType } from '../../../api';
 import { balanceText } from '../../../requests';
 import { Screen } from '../../../Screen';
 import { ShiftChip } from '../../../ShiftChip';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
+import { themed, tone } from '../../../theme';
 
 const COUNTS: { value: BalanceCounts; label: string; hint: string }[] = [
   { value: 'work_days', label: 'Días de trabajo', hint: 'Solo descuenta los días que a la persona le tocaba trabajar.' },
@@ -143,21 +145,21 @@ export default function BalancesScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
   year: { marginTop: 0 },
   arrow: { paddingHorizontal: 12, paddingVertical: 4 },
-  arrowText: { fontSize: 28, color: '#1a5cf6' },
+  arrowText: { fontSize: 28, color: tone('#1a5cf6') },
   person: { gap: 8, marginTop: 8 },
   name: { fontSize: 17, fontWeight: '600' },
-  item: { borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12, padding: 12, gap: 8 },
+  item: { borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 12, padding: 12, gap: 8 },
   itemTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  detail: { fontSize: 14, color: '#333' },
-  change: { color: '#1a5cf6', fontSize: 15 },
-  cancel: { color: '#777', fontSize: 15, marginLeft: 'auto' },
+  detail: { fontSize: 14, color: tone('#333') },
+  change: { color: tone('#1a5cf6'), fontSize: 15 },
+  cancel: { color: tone('#777'), fontSize: 15, marginLeft: 'auto' },
   editor: { gap: 6 },
   days: { width: 90, textAlign: 'center' },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
-  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
-  check: { color: '#1a5cf6', fontSize: 18, fontWeight: '700' },
-});
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
+  optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
+  check: { color: tone('#1a5cf6'), fontSize: 18, fontWeight: '700' },
+}));

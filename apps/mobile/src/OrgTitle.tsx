@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { Text } from './ui';
 import { api } from './api';
+import { themed, tone } from './theme';
 
 /** Foto de la organización de cada grupo, para no pedirla en cada pantalla. */
 const byGroup = new Map<string, Promise<string | null>>();
@@ -40,8 +42,8 @@ export function GroupTitle({ groupId, children }: { groupId: string; children: R
   return <OrgTitle photo={photo}>{children}</OrgTitle>;
 }
 
-const title = StyleSheet.create({
+const title = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 260 },
-  logo: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#eee' },
-  text: { fontSize: 17, fontWeight: '600', color: '#0a1a4f', flexShrink: 1 },
-});
+  logo: { width: 28, height: 28, borderRadius: 14, backgroundColor: tone('#eee') },
+  text: { fontSize: 17, fontWeight: '600', color: tone('#0a1a4f'), flexShrink: 1 },
+}));

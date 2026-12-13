@@ -1,12 +1,14 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../../ui';
 import { api, errorMessage, type HistoryFilter, type HistoryPage } from '../../../api';
 import { RequestSummary } from '../../../requests';
 import { Screen } from '../../../Screen';
 import { styles } from '../../../styles';
 import { SwapCard } from '../../../swaps';
 import { useLoad } from '../../../useLoad';
+import { themed, tone } from '../../../theme';
 
 const STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
 const STATUS_LABEL = { pending: 'Pendientes', approved: 'Aprobadas', rejected: 'Rechazadas', cancelled: 'Anuladas' };
@@ -103,12 +105,12 @@ export default function HistoryScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   filter: { gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#ccd3db', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipOn: { backgroundColor: '#1a5cf6', borderColor: '#1a5cf6' },
-  chipText: { fontSize: 14, color: '#333' },
+  chip: { borderWidth: 1, borderColor: tone('#ccd3db'), borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  chipOn: { backgroundColor: tone('#1a5cf6'), borderColor: tone('#1a5cf6') },
+  chipText: { fontSize: 14, color: tone('#333') },
   chipTextOn: { color: '#fff', fontWeight: '600' },
-  empty: { fontSize: 16, color: '#555', textAlign: 'center', marginTop: 24 },
-});
+  empty: { fontSize: 16, color: tone('#555'), textAlign: 'center', marginTop: 24 },
+}));

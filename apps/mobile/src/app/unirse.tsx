@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { api, errorMessage, type InvitationPreview } from '../api';
 import { authClient } from '../auth-client';
 import { SignInForm } from '../SignInForm';

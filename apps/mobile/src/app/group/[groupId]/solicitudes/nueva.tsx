@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftType } from '../../../../api';
 import { fromSpanishDate, todayKey } from '../../../../calendar';
@@ -9,6 +10,7 @@ import { Screen } from '../../../../Screen';
 import { ShiftChip } from '../../../../ShiftChip';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
+import { themed, tone } from '../../../../theme';
 
 /** Pedir un turno o una ausencia (R1): solo lo que el administrador permite pedir. */
 export default function NewRequestScreen() {
@@ -99,9 +101,9 @@ export default function NewRequestScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
-  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
-  check: { color: '#1a5cf6', fontSize: 18, fontWeight: '700' },
-  balance: { fontSize: 14, color: '#1b4f9c', marginTop: 8 },
-});
+const local = themed(() => StyleSheet.create({
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
+  optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
+  check: { color: tone('#1a5cf6'), fontSize: 18, fontWeight: '700' },
+  balance: { fontSize: 14, color: tone('#1b4f9c'), marginTop: 8 },
+}));

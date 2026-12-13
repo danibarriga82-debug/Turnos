@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { Text, TextInput } from '../../ui';
 import { Avatar } from '../../Avatar';
 import { forgetOrganizationPhotos, OrgTitle } from '../../OrgTitle';
 import { pickPhoto } from '../../photo';
@@ -10,6 +11,7 @@ import { styles } from '../../styles';
 import { ListCard } from '../../ListCard';
 import { useLoad } from '../../useLoad';
 import { Screen } from '../../Screen';
+import { themed } from '../../theme';
 
 /** Grupos de una organización. Solo su administrador crea grupos. */
 export default function OrganizationScreen() {
@@ -120,6 +122,6 @@ export default function OrganizationScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   photo: { alignItems: 'center', gap: 4 },
-});
+}));

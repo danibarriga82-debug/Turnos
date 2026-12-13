@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftType } from '../../../../api';
 import { addDays, capitalize, dayTitle, todayKey } from '../../../../calendar';
@@ -9,6 +10,7 @@ import { ShiftChip } from '../../../../ShiftChip';
 import { styles } from '../../../../styles';
 import { SwapPreview } from '../../../../swaps';
 import { useLoad } from '../../../../useLoad';
+import { themed, tone } from '../../../../theme';
 
 /** Hasta cuándo se ofrecen turnos para cambiar. */
 const DAYS_AHEAD = 60;
@@ -125,8 +127,8 @@ export default function NewSwapScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 10 },
-  optionOn: { borderColor: '#1a5cf6', backgroundColor: '#e8effe' },
-  change: { color: '#1a5cf6', fontSize: 15 },
-});
+const local = themed(() => StyleSheet.create({
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
+  optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
+  change: { color: tone('#1a5cf6'), fontSize: 15 },
+}));

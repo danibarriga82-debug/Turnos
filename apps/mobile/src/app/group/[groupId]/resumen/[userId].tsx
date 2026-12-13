@@ -1,11 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../../../../ui';
 import { api } from '../../../../api';
 import { Screen } from '../../../../Screen';
 import { ShiftChip } from '../../../../ShiftChip';
 import { styles } from '../../../../styles';
-import { colors } from '../../../../theme';
+import { colors, themed, tone } from '../../../../theme';
 import { useLoad } from '../../../../useLoad';
 
 /**
@@ -79,13 +80,13 @@ export default function MemberSummaryScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
   year: { marginTop: 0 },
   arrow: { paddingHorizontal: 12, paddingVertical: 4 },
   arrowText: { fontSize: 28, color: colors.blue },
-  card: { borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12, paddingHorizontal: 12, marginTop: 8, marginBottom: 6 },
+  card: { borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 12, paddingHorizontal: 12, marginTop: 8, marginBottom: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  divider: { borderTopWidth: 1, borderTopColor: '#eef1f6' },
+  divider: { borderTopWidth: 1, borderTopColor: tone('#eef1f6') },
   number: { fontSize: 20, fontWeight: '700', color: colors.navy, minWidth: 32, textAlign: 'right' },
-});
+}));

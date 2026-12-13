@@ -1,9 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
+import { Text } from '../../../ui';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 import { Screen } from '../../../Screen';
+import { tone } from '../../../theme';
 
 /**
  * Miembros del grupo (I9): todos ven quién está; los administradores
@@ -52,7 +54,7 @@ export default function MembersScreen() {
             {/* Los administradores abren el perfil de cada persona (U1). */}
             <Pressable style={styles.flex} disabled={!permissions?.grantInvite} accessibilityRole={permissions?.grantInvite ? 'button' : undefined}
               onPress={() => router.push({ pathname: '/group/[groupId]/persona/[userId]', params: { groupId, userId: item.id } })}>
-              <Text style={[styles.rowTitle, permissions?.grantInvite && { color: '#1a5cf6' }]}>{item.name}{permissions?.grantInvite ? ' ›' : ''}</Text>
+              <Text style={[styles.rowTitle, permissions?.grantInvite && { color: tone('#1a5cf6') }]}>{item.name}{permissions?.grantInvite ? ' ›' : ''}</Text>
               <Text style={styles.hint}>
                 {item.organizationAdmin ? 'Administrador de la organización' : item.role === 'admin' ? 'Administrador' : 'Trabajador'}
                 {item.email ? ` · ${item.email}` : ''}

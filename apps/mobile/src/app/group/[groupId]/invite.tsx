@@ -1,7 +1,8 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Share, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Share, View } from 'react-native';
+import { Text } from '../../../ui';
 import { showAlert } from '../../../alert';
 import QRCode from 'react-native-qrcode-svg';
 import { api, errorMessage } from '../../../api';

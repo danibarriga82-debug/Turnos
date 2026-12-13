@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
 import { api, errorMessage, type AppNotification } from '../api';
 import { Screen } from '../Screen';
 import { styles } from '../styles';
 import { useLoad } from '../useLoad';
+import { themed, tone } from '../theme';
 
 /** «hace 5 minutos», «ayer», «el 03/12/2026». */
 function when(iso: string): string {
@@ -75,15 +77,15 @@ export default function NotificationsScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  empty: { fontSize: 16, color: '#555', textAlign: 'center', marginTop: 24, lineHeight: 22 },
+const local = themed(() => StyleSheet.create({
+  empty: { fontSize: 16, color: tone('#555'), textAlign: 'center', marginTop: 24, lineHeight: 22 },
   right: { textAlign: 'right', marginTop: 0 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: '#dde5f3', borderRadius: 12 },
-  unread: { backgroundColor: '#e8effe', borderColor: '#b9d3fb' },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 12 },
+  unread: { backgroundColor: tone('#e8effe'), borderColor: tone('#b9d3fb') },
   pressed: { opacity: 0.7 },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#1a5cf6' },
-  group: { fontSize: 13, color: '#666' },
-  body: { fontSize: 15, color: '#333', marginTop: 2 },
-  bodyUnread: { color: '#111', fontWeight: '600' },
-  chevron: { fontSize: 22, color: '#999' },
-});
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: tone('#1a5cf6') },
+  group: { fontSize: 13, color: tone('#666') },
+  body: { fontSize: 15, color: tone('#333'), marginTop: 2 },
+  bodyUnread: { color: tone('#111'), fontWeight: '600' },
+  chevron: { fontSize: 22, color: tone('#999') },
+}));

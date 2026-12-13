@@ -1,11 +1,13 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type ShiftType } from '../../../../api';
 import { Screen } from '../../../../Screen';
 import { SHIFT_COLORS, hoursLabel, normalizeTime } from '../../../../shift-types';
 import { styles } from '../../../../styles';
+import { themed } from '../../../../theme';
 
 /**
  * Crear o editar un turno o una ausencia (B1, T1, T2).
@@ -249,6 +251,6 @@ export default function ShiftTypeScreen() {
   );
 }
 
-const local = StyleSheet.create({
+const local = themed(() => StyleSheet.create({
   days: { width: 110, textAlign: 'center' },
-});
+}));

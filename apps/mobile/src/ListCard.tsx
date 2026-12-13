@@ -1,5 +1,7 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './ui';
 import { Avatar } from './Avatar';
+import { themed, tone } from './theme';
 
 /**
  * Elemento de una lista que se abre al pulsarlo (organizaciones, grupos):
@@ -24,7 +26,7 @@ export function ListCard({ title, detail, photo, onPress }: { title: string; det
   );
 }
 
-const card = StyleSheet.create({
+const card = themed(() => StyleSheet.create({
   box: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -32,17 +34,17 @@ const card = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     borderRadius: 12,
-    backgroundColor: '#fff',
+    backgroundColor: tone('#fff'),
     borderWidth: 1,
-    borderColor: '#dde5f3',
+    borderColor: tone('#dde5f3'),
     ...Platform.select({
       web: { boxShadow: '0 1px 3px rgba(0,0,0,0.12)', cursor: 'pointer' },
       default: { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
     }),
   },
-  pressed: { backgroundColor: '#e8effe', borderColor: '#1a5cf6' },
+  pressed: { backgroundColor: tone('#e8effe'), borderColor: tone('#1a5cf6') },
   texts: { flex: 1, gap: 2 },
-  title: { fontSize: 17, fontWeight: '600', color: '#0a1a4f' },
-  detail: { fontSize: 13, color: '#5b6b8c' },
-  chevron: { fontSize: 28, lineHeight: 28, color: '#1a5cf6' },
-});
+  title: { fontSize: 17, fontWeight: '600', color: tone('#0a1a4f') },
+  detail: { fontSize: 13, color: tone('#5b6b8c') },
+  chevron: { fontSize: 28, lineHeight: 28, color: tone('#1a5cf6') },
+}));

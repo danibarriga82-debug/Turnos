@@ -1,12 +1,14 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type PatternTarget } from '../../../../api';
 import { addDays, fromSpanishDate, toSpanishDate, todayKey } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
+import { tone } from '../../../../theme';
 
 /**
  * Aplicar un ciclo (P1 a P3): a quién, desde qué día y hasta cuándo. Si hay
@@ -91,10 +93,10 @@ export default function ApplyPatternScreen() {
         <Text style={styles.hint}>No hay nadie a quien aplicarlo. Añade empleados ficticios en el cuadrante o invita a alguien.</Text>
       )}
       {options.map((o) => (
-        <Pressable key={o.key} style={[styles.row, styles.actions, chosen?.key === o.key && { backgroundColor: '#e8effe' }]}
+        <Pressable key={o.key} style={[styles.row, styles.actions, chosen?.key === o.key && { backgroundColor: tone('#e8effe') }]}
           onPress={() => setTarget(o)}>
           <Text style={[styles.rowTitle, styles.flex]}>{o.name}</Text>
-          {chosen?.key === o.key && <Text style={{ fontSize: 18, color: '#1a5cf6', fontWeight: '700' }}>✓</Text>}
+          {chosen?.key === o.key && <Text style={{ fontSize: 18, color: tone('#1a5cf6'), fontWeight: '700' }}>✓</Text>}
         </Pressable>
       ))}
       {shared && <Text style={styles.hint}>El grupo está en «mismo turno para todos»: el ciclo va al turno del grupo y vale para todos.</Text>}
