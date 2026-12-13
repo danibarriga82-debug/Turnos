@@ -23,6 +23,10 @@ const SettingsInput = z.object({
   restCheck: z.boolean().optional(),                 // B2
   minRestHours: z.number().min(0).max(48).multipleOf(0.5).optional(),
   maxWeekHours: z.number().min(1).max(168).multipleOf(0.5).optional(),
+  // Funciones del grupo (A11): apagadas, desaparecen del menú.
+  requestsEnabled: z.boolean().optional(),
+  swapsEnabled: z.boolean().optional(),
+  balancesEnabled: z.boolean().optional(),
 });
 type SettingsInput = z.infer<typeof SettingsInput>;
 
@@ -39,6 +43,9 @@ export class GroupsController {
   async get(@Param('groupId', ParseUUIDPipe) groupId: string) {
     const group = await this.access.group(groupId);
     const { actor } = group;
+    const [features] = await this.db.query<{ swapsEnabled: boolean; requestsEnabled: boolean; balancesEnabled: boolean }>(
+      `SELECT swaps_enabled AS "swapsEnabled", requests_enabled AS "requestsEnabled", balances_enabled AS "balancesEnabled"
+         FROM groups WHERE id = $1`, [groupId]);
     // Además de organizar, trabaja en el grupo (A10).
     const iWork = (await this.db.query<{ works: boolean }>(
       `SELECT works FROM group_memberships WHERE group_id = $1 AND user_id = app.current_user_id() AND left_at IS NULL`,
@@ -59,8 +66,8 @@ export class GroupsController {
         collectiveRosterVisible: group.settings.collectiveCalendarVisibleToWorkers,
         ...group.roster,
       },
-      // Intercambio de turnos entre compañeros (R10).
-      swapsEnabled: (await this.db.query<{ on: boolean }>('SELECT swaps_enabled AS on FROM groups WHERE id = $1', [groupId]))[0]?.on ?? false,
+      // Funciones del grupo (A11): intercambios (R10), pedir días y saldos.
+      ...features,
       permissions: {
         invite: this.access.can(group, 'member.invite'),
         revokeInvitation: this.access.can(group, 'invitation.revoke'),
@@ -71,7 +78,7 @@ export class GroupsController {
         delete: this.access.can(group, 'group.delete'),
         editRoster: this.access.can(group, 'calendar.edit'),
         viewCollectiveRoster: this.access.can(group, 'calendar.view_collective'),
-        createRequest: iWork && this.access.can(group, 'request.create'),
+        createRequest: iWork && features!.requestsEnabled && this.access.can(group, 'request.create'),
         resolveRequests: (await this.db.query<{ ok: boolean }>('SELECT app.can_approve_requests($1) AS ok', [groupId]))[0]?.ok ?? false,
       },
     };
@@ -107,16 +114,21 @@ export class GroupsController {
          holiday_region             = CASE WHEN $8 THEN $9 ELSE holiday_region END,
          rest_check_enabled         = coalesce($10, rest_check_enabled),
          min_rest_hours             = coalesce($11, min_rest_hours),
-         max_week_hours             = coalesce($12, max_week_hours)
+         max_week_hours             = coalesce($12, max_week_hours),
+         requests_enabled           = coalesce($13, requests_enabled),
+         swaps_enabled              = coalesce($14, swaps_enabled),
+         balances_enabled           = coalesce($15, balances_enabled)
        WHERE id = $1
        RETURNING members_visible_to_workers AS "membersVisibleToWorkers", collective_roster_visible AS "collectiveRosterVisible",
                  absence_reason_visible AS "absenceReasonVisible", shift_and_absence_same_day AS "shiftAndAbsenceSameDay",
                  roster_mode AS "rosterMode", holidays_visible AS "holidaysVisible", holiday_region AS "holidayRegion",
-                 rest_check_enabled AS "restCheck", min_rest_hours::float8 AS "minRestHours", max_week_hours::float8 AS "maxWeekHours"`,
+                 rest_check_enabled AS "restCheck", min_rest_hours::float8 AS "minRestHours", max_week_hours::float8 AS "maxWeekHours",
+                 requests_enabled AS "requestsEnabled", swaps_enabled AS "swapsEnabled", balances_enabled AS "balancesEnabled"`,
       [groupId, body.membersVisibleToWorkers ?? null, body.collectiveRosterVisible ?? null,
         body.absenceReasonVisible ?? null, body.shiftAndAbsenceSameDay ?? null, body.rosterMode ?? null,
         body.holidaysVisible ?? null, body.holidayRegion !== undefined, body.holidayRegion ?? null,
-        body.restCheck ?? null, body.minRestHours ?? null, body.maxWeekHours ?? null]);
+        body.restCheck ?? null, body.minRestHours ?? null, body.maxWeekHours ?? null,
+        body.requestsEnabled ?? null, body.swapsEnabled ?? null, body.balancesEnabled ?? null]);
     return row;
   }
 

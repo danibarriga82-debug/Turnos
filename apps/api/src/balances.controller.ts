@@ -48,8 +48,10 @@ export class BalancesController {
     const group = await this.access.group(groupId);
     const admin = this.access.can(group, 'quota.configure');
     if (!admin && !group.actor.membership?.active) throw new ForbiddenException('No perteneces a este grupo');
-    const [settings] = await this.db.query<{ counts: 'work_days' | 'calendar_days' }>(
-      'SELECT balance_counts AS counts FROM groups WHERE id = $1', [groupId]);
+    const [settings] = await this.db.query<{ counts: 'work_days' | 'calendar_days'; enabled: boolean }>(
+      'SELECT balance_counts AS counts, balances_enabled AS enabled FROM groups WHERE id = $1', [groupId]);
+    // Saldos apagados en el grupo (A11): solo quien administra los sigue viendo.
+    if (!admin && !settings!.enabled) throw new ForbiddenException('En este grupo no se usan los saldos de días');
     const people = await this.db.query<{ userId: string; name: string }>(
       `SELECT gm.user_id AS "userId", u.display_name AS name
          FROM group_memberships gm JOIN users u ON u.id = gm.user_id

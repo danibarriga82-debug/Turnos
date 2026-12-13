@@ -47,6 +47,9 @@ export interface Group {
   settings: GroupSettings;
   /** Intercambio de turnos activado (R10). Puede faltar con una API anterior. */
   swapsEnabled?: boolean;
+  /** Funciones del grupo (A11): pedir días libres y saldos. Pueden faltar con una API anterior. */
+  requestsEnabled?: boolean;
+  balancesEnabled?: boolean;
   permissions: {
     invite: boolean; revokeInvitation: boolean; resolveJoinRequests: boolean; grantInvite: boolean;
     viewMembers: boolean; configure: boolean;
@@ -125,6 +128,7 @@ export interface AppNotification {
   createdAt: string;
 }
 export interface Notifications { unread: number; items: AppNotification[] }
+export interface GroupFeatures { requestsEnabled: boolean; swapsEnabled: boolean; balancesEnabled: boolean }
 export interface GroupSettings {
   membersVisibleToWorkers: boolean;   // I9
   collectiveRosterVisible: boolean;   // C5
@@ -383,6 +387,9 @@ export const api = {
     request<{ status: string }>('POST', `/groups/${groupId}/join-requests/${requestId}/${approve ? 'approve' : 'reject'}`),
   /** Quien administra: también trabaja en el grupo o solo lo organiza (A10). */
   setIWork: (groupId: string, works: boolean) => request<Group>('PUT', `/groups/${groupId}/me/works`, { works }),
+  /** Funciones del grupo (A11): apagadas, desaparecen del menú. */
+  setGroupFeatures: (groupId: string, features: Partial<GroupFeatures>) =>
+    request<GroupFeatures>('PATCH', `/groups/${groupId}/settings`, features),
   updateGroupSettings: (groupId: string, settings: Partial<GroupSettings>) =>
     request<GroupSettings>('PATCH', `/groups/${groupId}/settings`, settings),
   members: (groupId: string) => request<Member[]>('GET', `/groups/${groupId}/members`),

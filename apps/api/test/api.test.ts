@@ -1494,6 +1494,27 @@ describe('Intercambio de turnos (R10)', () => {
     assert.equal((await sql(ownerUrl, `SELECT count(*) FROM push_tokens WHERE token = '${token}'`))[0]![0], '0');
   });
 
+  test('funciones del grupo: apagar pedir días, intercambios y saldos (A11)', async () => {
+    const settings = (body: object, cookie = ana) => call('PATCH', `/groups/${groupId}/settings`, { cookie, body });
+    assert.equal((await settings({ requestsEnabled: false }, carmen)).status, 403);
+    const off = await settings({ requestsEnabled: false, swapsEnabled: false, balancesEnabled: false });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.deepEqual([off.body.requestsEnabled, off.body.swapsEnabled, off.body.balancesEnabled], [false, false, false]);
+    const group = (await call('GET', `/groups/${groupId}`, { cookie: carmen })).body;
+    assert.deepEqual([group.requestsEnabled, group.swapsEnabled, group.balancesEnabled, group.permissions.createRequest], [false, false, false, false]);
+    // No se pueden pedir días; los saldos solo los ve quien administra.
+    const asked = await call('POST', `/groups/${groupId}/requests`, { cookie: carmen,
+      body: { shiftTypeId: types['Vacaciones'], from: '2037-02-02', to: '2037-02-02' } });
+    assert.equal(asked.status, 409, JSON.stringify(asked.body));
+    assert.match(asked.body.message, /no se piden días libres/);
+    assert.equal((await call('GET', `/groups/${groupId}/balances?year=2037`, { cookie: carmen })).status, 403);
+    assert.equal((await call('GET', `/groups/${groupId}/balances?year=2037`, { cookie: ana })).status, 200);
+    // Se vuelven a encender.
+    await settings({ requestsEnabled: true, balancesEnabled: true });
+    assert.equal((await call('GET', `/groups/${groupId}/balances?year=2037`, { cookie: carmen })).status, 200);
+    assert.equal((await call('GET', `/groups/${groupId}`, { cookie: carmen })).body.permissions.createRequest, true);
+  });
+
   test('comparativa entre empleados: permisos del cuadrante, pendientes, ficticios y reparto (R11b, R11c)', async () => {
     const compare = (cookie: string, year: number) => call('GET', `/groups/${groupId}/history/compare?year=${year}`, { cookie });
     const find = async (year: number, key: string) => {
