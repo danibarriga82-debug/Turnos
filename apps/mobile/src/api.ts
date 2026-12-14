@@ -174,6 +174,8 @@ export interface ShiftType {
   allocationOrder: number | null;
   /** Ausencia de la lista fija: se modifica, pero no se retira. */
   fixed: boolean;
+  /** Cuál de la lista fija es: 'free' (Libre), 'post_night' (Saliente), 'vacation'… Puede faltar con una API anterior. */
+  systemKey?: string | null;
   archived: boolean;
   /** Abreviatura para las casillas, distinta de las demás del grupo (V3): «Ma», o «Mañ» y «Mar» si chocan. */
   abbr: string;

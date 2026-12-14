@@ -31,6 +31,17 @@ export function addDays(day: string, delta: number): string {
   return keyOf(d);
 }
 
+/** Día de la semana: 0 = lunes … 6 = domingo. */
+export function weekdayOf(day: string): number {
+  return (parse(day).getDay() + 6) % 7;
+}
+
+/** El lunes de esa semana o, si ya ha pasado, el siguiente: el mismo día si es lunes. */
+export function nextMonday(day: string): string {
+  const w = weekdayOf(day);
+  return w === 0 ? day : addDays(day, 7 - w);
+}
+
 export interface CalendarDay {
   key: string;      // AAAA-MM-DD
   month: string;    // AAAA-MM

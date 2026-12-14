@@ -77,6 +77,8 @@ export interface ShiftType {
   allocationOrder: number | null;
   /** Ausencia de la lista fija (T2): se modifica, pero no se retira. */
   fixed: boolean;
+  /** Cuál de la lista fija es (free, post_night, vacation, personal, sick_leave); null en los demás. */
+  systemKey: string | null;
   archived: boolean;
   /** Abreviatura para las casillas del cuadrante, distinta de las demás del grupo (V3). */
   abbr: string;
@@ -86,7 +88,7 @@ export const SHIFT_TYPE_SELECT = `SELECT id, kind, name, color,
   to_char(starts_at, 'HH24:MI') AS "startsAt", to_char(ends_at, 'HH24:MI') AS "endsAt",
   to_char(starts_at2, 'HH24:MI') AS "startsAt2", to_char(ends_at2, 'HH24:MI') AS "endsAt2",
   is_health AS "isHealth", requestable, annual_days AS "annualDays",
-  is_night AS "isNight", allocation_order AS "allocationOrder", system_key IS NOT NULL AS fixed, archived_at IS NOT NULL AS archived
+  is_night AS "isNight", allocation_order AS "allocationOrder", system_key IS NOT NULL AS fixed, system_key AS "systemKey", archived_at IS NOT NULL AS archived
   FROM shift_types`;
 
 /**

@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
 import { api, errorMessage, type PatternTarget } from '../../../../api';
-import { addDays, fromSpanishDate, toSpanishDate, todayKey } from '../../../../calendar';
+import { addDays, fromSpanishDate, nextMonday, toSpanishDate, todayKey, weekdayOf } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
@@ -15,10 +15,12 @@ import { tone } from '../../../../theme';
  * días cambiados a mano, se avisa y el administrador elige (P2).
  */
 export default function ApplyPatternScreen() {
-  const { groupId, patternId } = useLocalSearchParams<{ groupId: string; patternId: string }>();
+  const { groupId, patternId, monday } = useLocalSearchParams<{ groupId: string; patternId: string; monday?: string }>();
+  // Ciclos de semanas (P5): empiezan en lunes.
+  const weekly = monday === '1';
   const router = useRouter();
   const today = todayKey();
-  const [from, setFrom] = useState(toSpanishDate(today));
+  const [from, setFrom] = useState(toSpanishDate(weekly ? nextMonday(today) : today));
   const [to, setTo] = useState(toSpanishDate(addDays(today, 364)));
   const [target, setTarget] = useState<{ key: string; value: PatternTarget; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export default function ApplyPatternScreen() {
     if (!chosen) return setError('Elige a quién se aplica');
     if (!startDay || !endDay) return setError('Escribe las fechas así: 15/03/2027');
     if (endDay < startDay) return setError('El día final no puede ser anterior al de inicio');
+    if (weekly && weekdayOf(startDay) !== 0) return setError('Este ciclo va por semanas: el primer día tiene que ser un lunes, para que los fines de semana caigan en sábado y domingo');
     setBusy(true);
     try {
       const { conflicts } = await api.previewPattern(groupId, pattern.id, chosen.value, startDay, endDay);
@@ -112,7 +115,9 @@ export default function ApplyPatternScreen() {
           <TextInput style={styles.input} value={to} onChangeText={setTo} keyboardType="numbers-and-punctuation" maxLength={10} />
         </View>
       </View>
-      <Text style={styles.hint}>El primer día empieza por el primer paso del ciclo. Como mucho, unos tres años de una vez.</Text>
+      <Text style={styles.hint}>
+        {weekly ? 'Este ciclo va por semanas: el primer día tiene que ser un lunes. ' : ''}El primer día empieza por el primer paso del ciclo. Como mucho, unos tres años de una vez.
+      </Text>
 
       {error && <Text style={styles.error}>{error}</Text>}
       <Pressable style={styles.button} disabled={busy || !chosen} onPress={start}>

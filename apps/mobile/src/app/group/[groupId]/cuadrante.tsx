@@ -10,7 +10,7 @@ import {
   type CalendarDay, type PeriodMode,
 } from '../../../calendar';
 import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
-import { Screen } from '../../../Screen';
+import { Screen, SheetScroll } from '../../../Screen';
 import { abbrOf, hoursLabel, textColorOn } from '../../../shift-types';
 import { colors, themed, tone } from '../../../theme';
 import { styles } from '../../../styles';
@@ -691,7 +691,7 @@ function DayList({ day, members, myId, cell, types, canEdit, groupId, canRequest
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <SheetScroll>
         <Text style={styles.title}>{capitalize(dayTitle(day))}</Text>
         <HolidayName day={day} />
         {members.length === 0 && <Text style={styles.hint}>{EMPTY_GROUP}</Text>}
@@ -732,7 +732,7 @@ function DayList({ day, members, myId, cell, types, canEdit, groupId, canRequest
           </Pressable>
         )}
         <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
-      </ScrollView>
+      </SheetScroll>
     </Modal>
   );
 }
@@ -862,20 +862,20 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
   if (placeholder.archived) {
     return (
       <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-        <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <SheetScroll>
           <Text style={styles.title}>{placeholder.name}</Text>
           <Text style={styles.hint}>Está retirado: sus días pasados se conservan como historial. Si lo borras del todo, desaparecen también.</Text>
           {error && <Text style={styles.error}>{error}</Text>}
           {deleteLink}
           <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
-        </ScrollView>
+        </SheetScroll>
       </Modal>
     );
   }
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <SheetScroll>
         <Text style={styles.title}>{placeholder.name}</Text>
 
         <Text style={styles.section}>Nombre</Text>
@@ -912,7 +912,7 @@ function PlaceholderSheet({ groupId, placeholder, members, onClose, onDone }: {
         </Pressable>
         {deleteLink}
         <Pressable onPress={onClose}><Text style={styles.link}>Cerrar</Text></Pressable>
-      </ScrollView>
+      </SheetScroll>
     </Modal>
   );
 }
@@ -992,7 +992,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, settings, onClo
 
   return (
     <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} visible>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <SheetScroll>
         <Text style={styles.title}>{capitalize(dayTitle(editing.day))}</Text>
         <HolidayName day={editing.day} />
         <Text style={styles.subtitle}>{editing.name}</Text>
@@ -1007,7 +1007,7 @@ function DayEditor({ groupId, editing, types, current, allowMix, settings, onClo
           <Text style={styles.buttonSecondaryText}>Dejar el día libre (vacío)</Text>
         </Pressable>
         <Pressable onPress={onClose}><Text style={styles.link}>Cancelar</Text></Pressable>
-      </ScrollView>
+      </SheetScroll>
     </Modal>
   );
 }

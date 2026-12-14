@@ -41,15 +41,31 @@ export function Screen({ children, withHeader = true, style, contentStyle }: {
 }
 
 /**
+ * Contenido de una ventana que sube desde abajo (Modal): con el mismo fondo
+ * del logo que las pantallas.
+ */
+export function SheetScroll({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.screen}>
+      <PageBackground />
+      <ScrollView style={web.transparentAll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+/**
  * En el panel web (H2), con pantalla ancha, la pantalla va en una hoja blanca con sombra sobre un
  * fondo azul muy claro, para que no se vea un gran espacio en blanco.
  */
 const web = themed(() => StyleSheet.create(Platform.OS === 'web' ? {
   page: { backgroundColor: tone('#f4f7fb') },
   transparent: { flex: 1, backgroundColor: 'transparent' },
+  transparentAll: { flex: 1, backgroundColor: 'transparent' },
   // Hoja un poco transparente y difuminada: se intuye el logo del fondo.
   sheet: {
     backgroundColor: themeMode() === 'dark' ? 'rgba(14,20,38,0.86)' : 'rgba(255,255,255,0.86)', backdropFilter: 'blur(10px)', borderRadius: 20, marginVertical: 24, padding: 32,
     borderWidth: 1, borderColor: colors.border, boxShadow: '0 8px 30px rgba(10,26,79,0.08)',
   } as object,
-} : { page: {}, transparent: { flex: 1, backgroundColor: 'transparent' }, sheet: {} }));
+} : { page: {}, transparent: { flex: 1, backgroundColor: 'transparent' }, transparentAll: { flex: 1, backgroundColor: 'transparent' }, sheet: {} }));

@@ -6,7 +6,7 @@ import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { fromSpanishDate } from '../../../calendar';
 import { HOLIDAY_RED, REGIONS, SCOPE_LABEL, holidayDate, regionName } from '../../../holidays';
-import { Screen } from '../../../Screen';
+import { Screen, SheetScroll } from '../../../Screen';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 import { themed, tone } from '../../../theme';
@@ -115,7 +115,7 @@ export default function HolidaysScreen() {
 
       {picking && (
         <Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPicking(false)} visible>
-          <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+          <SheetScroll>
             <Text style={styles.title}>Comunidad autónoma</Text>
             {[{ code: null, name: 'Ninguna (solo los de toda España)' }, ...REGIONS].map((r) => (
               <Pressable key={r.code ?? 'none'} style={[styles.row, styles.actions, settings.holidayRegion === r.code && local.on]}
@@ -125,7 +125,7 @@ export default function HolidaysScreen() {
               </Pressable>
             ))}
             <Pressable onPress={() => setPicking(false)}><Text style={styles.link}>Cerrar</Text></Pressable>
-          </ScrollView>
+          </SheetScroll>
         </Modal>
       )}
     </Screen>

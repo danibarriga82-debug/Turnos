@@ -1,12 +1,14 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
-import { api, errorMessage, type ShiftType } from '../../../../api';
+import { api, errorMessage, type Pattern, type ShiftType } from '../../../../api';
+import { PATTERN_TEMPLATES, resolveTemplate, type PatternTemplate } from '../../../../pattern-templates';
 import { Screen } from '../../../../Screen';
 import { ShiftChip } from '../../../../ShiftChip';
 import { styles } from '../../../../styles';
+import { colors, themed } from '../../../../theme';
 
 /**
  * Crear o editar un ciclo (P1, P4): se toca un turno para añadirlo al final
@@ -17,15 +19,17 @@ export default function PatternScreen() {
   const router = useRouter();
   const isNew = patternId === 'nuevo';
   const [types, setTypes] = useState<ShiftType[] | null>(null);
+  const [existing, setExisting] = useState<Pattern[]>([]);
   const [name, setName] = useState('');
   const [steps, setSteps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.shiftTypes(groupId), isNew ? Promise.resolve([]) : api.patterns(groupId)])
+    Promise.all([api.shiftTypes(groupId), api.patterns(groupId)])
       .then(([all, patterns]) => {
         setTypes(all.filter((t) => !t.archived));
+        setExisting(patterns);
         const current = patterns.find((p) => p.id === patternId);
         if (!isNew && !current) throw new Error('Ciclo no encontrado');
         if (current) { setName(current.name); setSteps(current.steps); }
@@ -47,6 +51,29 @@ export default function PatternScreen() {
       setBusy(false);
     }
   };
+
+  /**
+   * Ciclo preparado (P5): se guarda (o se usa el que ya estaba guardado igual)
+   * y se pasa directamente a aplicarlo, donde solo falta la fecha de inicio.
+   */
+  async function startFromTemplate(template: PatternTemplate, ids: string[]) {
+    setBusy(true);
+    setError(null);
+    try {
+      const same = existing.find((p) => p.steps.length === ids.length && p.steps.every((id, i) => id === ids[i]));
+      let id = same?.id;
+      if (!id) {
+        const taken = new Set(existing.map((p) => p.name.trim().toLowerCase()));
+        let name = template.name;
+        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${template.name} (${n})`;
+        id = (await api.createPattern(groupId, name, ids)).id;
+      }
+      router.replace({ pathname: '/group/[groupId]/ciclos/aplicar', params: { groupId, patternId: id, ...(template.startsMonday ? { monday: '1' } : {}) } });
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  }
 
   const save = () => run(() => isNew
     ? api.createPattern(groupId, name.trim(), steps)
@@ -70,6 +97,36 @@ export default function PatternScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: isNew ? 'Nuevo ciclo' : name || 'Ciclo' }} />
+      {isNew && (
+        <>
+          <Text style={styles.section}>Ciclos ya preparados</Text>
+          <Text style={styles.hint}>Elige uno y solo tendrás que poner el día en que empieza: la app rellena el cuadrante.</Text>
+          {PATTERN_TEMPLATES.map((t) => {
+            const resolved = resolveTemplate(t, types);
+            return (
+              <View key={t.key} style={local.template}>
+                <Text style={styles.rowTitle}>{t.name}</Text>
+                <Text style={styles.hint}>{t.description} Ciclo de {t.steps.length} días.</Text>
+                {'steps' in resolved ? (
+                  <>
+                    <View style={[styles.wrap, { gap: 3 }]}>
+                      {resolved.steps.map((type, i) => <ShiftChip key={i} type={type} size={22} />)}
+                    </View>
+                    <Pressable style={[styles.button, local.use]} disabled={busy} onPress={() => void startFromTemplate(t, resolved.steps.map((x) => x.id))}>
+                      <Text style={styles.buttonText}>Usar este ciclo</Text>
+                    </Pressable>
+                  </>
+                ) : (
+                  <Text style={styles.hint}>
+                    Para usarlo, el grupo necesita {resolved.missing.length === 1 ? 'el turno' : 'los turnos'} «{resolved.missing.join('», «')}» en «Turnos y ausencias».
+                  </Text>
+                )}
+              </View>
+            );
+          })}
+          <Text style={styles.section}>O hazlo a tu manera</Text>
+        </>
+      )}
       <TextInput style={styles.input} value={name} onChangeText={setName} maxLength={40} placeholder="Nombre (por ejemplo, 6x6)" />
 
       <Text style={styles.section}>Secuencia{steps.length ? ` · ${steps.length} ${steps.length === 1 ? 'día' : 'días'}` : ''}</Text>
@@ -110,3 +167,8 @@ export default function PatternScreen() {
     </Screen>
   );
 }
+
+const local = themed(() => StyleSheet.create({
+  template: { padding: 14, gap: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg },
+  use: { marginTop: 4 },
+}));
