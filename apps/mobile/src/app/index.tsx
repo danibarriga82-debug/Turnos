@@ -1,5 +1,5 @@
 import { forgetPushToken } from '../push';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../ui';
@@ -8,7 +8,6 @@ import { authClient } from '../auth-client';
 import { styles } from '../styles';
 import { ListCard } from '../ListCard';
 import { useLoad } from '../useLoad';
-import { NotificationBell } from '../NotificationBell';
 import { Screen } from '../Screen';
 import { Avatar } from '../Avatar';
 import { colors, themed } from '../theme';
@@ -45,7 +44,6 @@ export default function HomeScreen() {
   const orgs = me?.organizations ?? [];
   return (
     <Screen>
-      <Stack.Screen options={{ headerRight: () => <NotificationBell /> }} />
 
       {/* Cabecera con el degradado de la marca: saludo, fecha y atajos. */}
       <GradientBox style={home.hero}>

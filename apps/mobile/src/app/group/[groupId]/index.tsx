@@ -6,7 +6,6 @@ import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
-import { NotificationBell } from '../../../NotificationBell';
 import { ListCard } from '../../../ListCard';
 import { Screen } from '../../../Screen';
 
@@ -92,7 +91,7 @@ export default function GroupScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: group?.name ?? 'Grupo', headerRight: () => <NotificationBell /> }} />
+      <Stack.Screen options={{ title: group?.name ?? 'Grupo' }} />
       {error && <Text style={styles.error}>{error}</Text>}
       {group && (
         <>

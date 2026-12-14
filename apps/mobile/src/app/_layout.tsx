@@ -1,6 +1,7 @@
 import { usePush } from '../push';
 import { colors, modeFrom, setThemeMode, themed, themeMode, tone } from '../theme';
 import { GroupTitle } from '../OrgTitle';
+import { HeaderActions } from '../HeaderMenu';
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -81,6 +82,8 @@ export default function RootLayout() {
           headerShadowVisible: false,
           headerBackground: () => <View style={header.background} />,
           contentStyle: { backgroundColor: colors.bg },
+          // Campana y menú de tres rayas en todas las pantallas con sesión (U7).
+          ...(session ? { headerRight: () => <HeaderActions groupId={groupId} /> } : null),
           ...(groupId ? { headerTitle: ({ children }: { children: string }) => <GroupTitle groupId={groupId}>{children}</GroupTitle> } : null),
         };
       }}>
@@ -88,6 +91,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ title: 'Turnos' }} />
           <Stack.Screen name="avisos" options={{ title: 'Avisos' }} />
           <Stack.Screen name="perfil" options={{ title: 'Mi perfil' }} />
+          <Stack.Screen name="ajustes" options={{ title: 'Ajustes' }} />
           <Stack.Screen name="group/[groupId]/persona/[userId]" options={{ title: 'Perfil' }} />
           <Stack.Screen name="org/[orgId]" options={{ title: 'Organización' }} />
           <Stack.Screen name="group/[groupId]/index" options={{ title: 'Grupo' }} />
