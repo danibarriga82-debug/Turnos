@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AccessService, type GroupContext } from './access.js';
-import { allocate, type Ranked } from './allocation.js';
+import { allocate, publicRules, type Ranked } from './allocation.js';
 import { balancesOf, type BalanceItem } from './balances.controller.js';
 import { DbService } from './db/db.service.js';
 import { ZodPipe } from './validation.js';
@@ -111,6 +111,8 @@ export class RequestsController {
       board,
       settings: admin ? settings! : null,
       delegation: delegation ?? null,
+      /** Cómo se decide quién libra si un día lo piden más de los que caben (R9c): lo ve todo el grupo. */
+      rules: await publicRules(this.db, groupId),
     };
   }
 

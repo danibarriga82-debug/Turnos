@@ -14,13 +14,37 @@ import { colors, themed, tone } from './theme';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
 
-/** Lo de la derecha de la cabecera (U7): la campana de avisos y el menú. */
+/** Vuelve a una pantalla que ya está detrás, sin ir atrás una a una; si no está, la abre. */
+function backTo(path: string) {
+  if (router.canDismiss()) router.dismissTo(path as never);
+  else router.replace(path as never);
+}
+
+/**
+ * Lo de la derecha de la cabecera (U7, U8): dentro de un grupo, un atajo a su
+ * menú; fuera del inicio, otro al inicio; la campana de avisos y el menú.
+ */
 export function HeaderActions({ groupId }: { groupId?: string }) {
+  const pathname = usePathname();
+  const groupPath = groupId ? `/group/${groupId}` : null;
   return (
     <View style={menu.actions}>
+      {groupPath && pathname !== groupPath && (
+        <Shortcut icon="people-outline" label="Menú del grupo" onPress={() => backTo(groupPath)} />
+      )}
+      {pathname !== '/' && <Shortcut icon="home-outline" label="Inicio" onPress={() => backTo('/')} />}
       <NotificationBell />
       <HeaderMenu groupId={groupId} />
     </View>
+  );
+}
+
+function Shortcut({ icon, label, onPress }: { icon: Icon; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} onPress={onPress}
+      style={({ pressed }) => [menu.shortcut, pressed && menu.pressed]}>
+      <Ionicons name={icon} size={24} color={colors.navy} />
+    </Pressable>
   );
 }
 
@@ -44,7 +68,7 @@ export function HeaderMenu({ groupId }: { groupId?: string }) {
     // Se cierra el menú y luego se navega, para que no quede encima.
     setTimeout(action, Platform.OS === 'web' ? 0 : 120);
   };
-  const home = () => go(() => (router.canDismiss() ? router.dismissTo('/') : router.replace('/')));
+  const home = () => go(() => backTo('/'));
   const push = (path: string) => go(() => router.push(path as never));
   const signOut = () => {
     setOpen(false);
@@ -87,7 +111,7 @@ export function HeaderMenu({ groupId }: { groupId?: string }) {
             {groupId && (
               <>
                 {item('calendar-outline', 'Cuadrante del grupo', () => push(`/group/${groupId}/cuadrante`), `/group/${groupId}/cuadrante`)}
-                {item('people-outline', 'Menú del grupo', () => go(() => router.dismissTo(`/group/${groupId}` as never)), `/group/${groupId}`)}
+                {item('people-outline', 'Menú del grupo', () => go(() => backTo(`/group/${groupId}`)), `/group/${groupId}`)}
               </>
             )}
             {item('notifications-outline', 'Avisos', () => push('/avisos'), '/avisos')}
@@ -109,6 +133,7 @@ export function HeaderMenu({ groupId }: { groupId?: string }) {
 const menu = themed(() => StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   button: { paddingHorizontal: 6, paddingVertical: 4 },
+  shortcut: { paddingHorizontal: 5, paddingVertical: 4 },
   pressed: { opacity: 0.6 },
   backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(4,10,30,0.35)' },
   panel: {

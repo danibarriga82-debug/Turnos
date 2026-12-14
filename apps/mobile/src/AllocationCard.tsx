@@ -50,7 +50,7 @@ export function AllocationCard({ load, requestId, userName, typeName }: {
 
       {!ranking && (
         <Text style={card.hint}>
-          Puedes aprobarla igualmente. Si activas las «Normas de reparto», la app te dirá a quién le toca librar.
+          Puedes aprobarla igualmente. Si activas las normas de reparto (en «Normas para librar»), la app te dirá a quién le toca librar.
         </Text>
       )}
 
@@ -94,7 +94,9 @@ export function AllocationCard({ load, requestId, userName, typeName }: {
             {places === 0 && ' El día ya está completo con quienes libran.'}
           </Text>
           {ranking.some((c) => c.taken) && (
-            <Text style={card.hint}>Los días librados para desempatar no cuentan vacaciones ni bajas.</Text>
+            <Text style={card.hint}>
+              Los días librados para desempatar no cuentan vacaciones ni bajas. Los asuntos propios, por año natural; el resto de permisos, los 12 meses anteriores.
+            </Text>
           )}
           <Text style={card.hint}>Es una propuesta: puedes aprobar o rechazar cualquiera.</Text>
         </>

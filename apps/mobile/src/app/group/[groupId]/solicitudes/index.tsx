@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { Switch, Text, TextInput } from '../../../../ui';
+import { Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
-import { api, errorMessage, type Member, type ShiftRequest } from '../../../../api';
+import { api, errorMessage, type ShiftRequest } from '../../../../api';
 import { AllocationCard } from '../../../../AllocationCard';
+import { RulesInfo } from '../../../../RulesInfo';
 import { RequestSummary, STATUS, requestDays } from '../../../../requests';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
@@ -20,12 +21,10 @@ export default function RequestsScreen() {
   const router = useRouter();
   const { data, error, setError, reload } = useLoad(async () => {
     const [overview, types] = await Promise.all([api.requests(groupId), api.shiftTypes(groupId)]);
-    const members: Member[] = overview.delegation ? await api.members(groupId) : [];
-    return { overview, types, members };
+    return { overview, types };
   }, [groupId]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [limit, setLimit] = useState<string | null>(null);
 
   if (!data && !error) return <View style={styles.center}><ActivityIndicator /></View>;
 
@@ -65,25 +64,22 @@ export default function RequestsScreen() {
   }
 
   const overview = data?.overview;
-  const delegation = overview?.delegation;
-  const settings = overview?.settings;
-  const limitText = limit ?? (settings?.dailyLimit ? String(settings.dailyLimit) : '');
-
-  function saveLimit() {
-    if (!settings) return;
-    const n = limitText.trim() === '' ? null : Number(limitText.trim());
-    if (n !== null && (!Number.isInteger(n) || n < 1 || n > 999)) return setError('El límite es un número de personas (1 o más), o vacío para no tener límite');
-    void run('settings', async () => {
-      await api.setRequestSettings(groupId, { ...settings, dailyLimit: n });
-      setLimit(null);
-    });
-  }
 
   return (
     <Screen>
       {error && <Text style={styles.error}>{error}</Text>}
       {overview && (
         <>
+          {overview.settings && (
+            <Pressable style={local.rules} accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/group/[groupId]/solicitudes/normas', params: { groupId } })}>
+              <Text style={local.rulesText}>⚙  Normas para librar</Text>
+              <Text style={[styles.hint, local.rulesHint]} numberOfLines={2}>
+                {overview.settings.dailyLimit ? `Pueden librar ${overview.settings.dailyLimit} a la vez` : 'Sin límite de personas libres'}  ›
+              </Text>
+            </Pressable>
+          )}
+          {overview.rules && <RulesInfo rules={overview.rules} />}
           {overview.canRequest && (
             <Pressable style={styles.button} onPress={() => router.push({ pathname: '/group/[groupId]/solicitudes/nueva', params: { groupId } })}>
               <Text style={styles.buttonText}>Pedir días libres</Text>
@@ -152,72 +148,10 @@ export default function RequestsScreen() {
             </>
           )}
 
-          {settings && (
-            <>
-              <Pressable style={[styles.buttonSecondary, { marginTop: 16 }]}
-                onPress={() => router.push({ pathname: '/group/[groupId]/solicitudes/normas', params: { groupId } })}>
-                <Text style={styles.buttonSecondaryText}>Normas de reparto</Text>
-              </Pressable>
-              <Text style={styles.hint}>Para decidir a quién le toca librar cuando un día hay más solicitudes que plazas.</Text>
-              <Text style={styles.section}>Límite de personas libres al día</Text>
-              <View style={styles.actions}>
-                <TextInput style={[styles.input, local.limit]} value={limitText} onChangeText={setLimit}
-                  placeholder="Sin límite" keyboardType="number-pad" maxLength={3} />
-                <Pressable style={[styles.button, styles.flex]} disabled={busy === 'settings'} onPress={saveLimit}>
-                  {busy === 'settings' ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Guardar</Text>}
-                </Pressable>
-              </View>
-              <Text style={styles.hint}>
-                Cuántas personas pueden librar el mismo día. Si las solicitudes de un día lo superan, te avisamos en cada una, pero
-                puedes aprobarlas igualmente. Las bajas médicas, los días libres y los salientes no cuentan. Déjalo vacío si no hay límite.
-              </Text>
-              <View style={[styles.actions, { marginTop: 16 }]}>
-                <Text style={[styles.rowTitle, styles.flex]}>Los compañeros ven quién ha pedido días</Text>
-                <Switch value={settings.visibleToMembers} disabled={busy === 'settings'}
-                  onValueChange={(on) => void run('settings', () => api.setRequestSettings(groupId, { ...settings, visibleToMembers: on }))} />
-              </View>
-              <Text style={styles.hint}>
-                Si está activado, todos los miembros ven qué días han pedido o tienen aprobados los demás. El motivo de una baja médica no se muestra.
-              </Text>
-            </>
-          )}
-
           {overview.canApprove && overview.recent.length > 0 && (
             <>
               <Text style={styles.section}>Últimas resueltas</Text>
               {overview.recent.map((r) => <RequestSummary key={r.id} request={r} type={typeOf(r)} showName />)}
-            </>
-          )}
-
-          {delegation && (
-            <>
-              <Text style={styles.section}>Delegar la aprobación</Text>
-              <View style={styles.actions}>
-                <Text style={[styles.rowTitle, styles.flex]}>Otra persona aprueba las solicitudes</Text>
-                <Switch value={delegation.enabled} disabled={busy === 'delegation'}
-                  onValueChange={(on) => {
-                    if (on && !delegation.delegateId) return setError('Primero elige abajo quién aprobará las solicitudes');
-                    void run('delegation', () => api.setDelegation(groupId, on, delegation.delegateId));
-                  }} />
-              </View>
-              <Text style={styles.hint}>
-                Para cuando no estés (vacaciones, baja...). Mientras esté activado, esa persona aprueba o rechaza las
-                solicitudes del grupo, salvo las suyas. Los administradores pueden seguir haciéndolo.
-              </Text>
-              <Text style={[styles.rowTitle, local.pickTitle]}>¿Quién?</Text>
-              {data.members.filter((m) => m.role !== 'admin').length === 0 && (
-                <Text style={styles.hint}>Aún no hay trabajadores en el grupo.</Text>
-              )}
-              {data.members.filter((m) => m.role !== 'admin').map((m) => {
-                const chosen = delegation.delegateId === m.id;
-                return (
-                  <Pressable key={m.id} style={[local.option, chosen && local.optionOn]} disabled={busy === 'delegation'}
-                    onPress={() => void run('delegation', () => api.setDelegation(groupId, delegation.enabled, m.id))}>
-                    <Text style={[styles.rowTitle, styles.flex]}>{m.name}</Text>
-                    {chosen && <Text style={local.check}>✓</Text>}
-                  </Pressable>
-                );
-              })}
             </>
           )}
 
@@ -234,11 +168,10 @@ const local = themed(() => StyleSheet.create({
   approve: { backgroundColor: tone('#1b7f3b') },
   reject: { borderColor: tone('#c62828') },
   left: { textAlign: 'left', marginTop: 0 },
-  pickTitle: { fontWeight: '600', marginTop: 8 },
-  option: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
-  optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
-  check: { color: tone('#1a5cf6'), fontSize: 18, fontWeight: '700' },
+  rules: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 12, borderRadius: 12,
+    borderWidth: 1, borderColor: tone('#dde5f3'), backgroundColor: tone('#f4f7fb') },
+  rulesText: { fontSize: 15, fontWeight: '700', color: tone('#0a1a4f') },
+  rulesHint: { flexShrink: 1, textAlign: 'right' },
   boardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: tone('#eef1f5') },
   badge: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
-  limit: { width: 110, textAlign: 'center' },
 }));

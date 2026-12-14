@@ -115,7 +115,7 @@ export default function RootLayout() {
           <Stack.Screen name="group/[groupId]/saldos" options={{ title: 'Saldos de días' }} />
           <Stack.Screen name="group/[groupId]/resumen/[userId]" options={{ title: 'Histórico' }} />
           <Stack.Screen name="group/[groupId]/solicitudes/nueva" options={{ title: 'Pedir' }} />
-          <Stack.Screen name="group/[groupId]/solicitudes/normas" options={{ title: 'Normas de reparto' }} />
+          <Stack.Screen name="group/[groupId]/solicitudes/normas" options={{ title: 'Normas para librar' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />

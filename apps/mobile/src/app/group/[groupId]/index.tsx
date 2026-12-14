@@ -54,7 +54,7 @@ export default function GroupScreen() {
     }
   }
 
-  type Screen_ = 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante' | 'solicitudes' | 'intercambios' | 'historico' | 'saldos' | 'funciones';
+  type Screen_ = 'invite' | 'requests' | 'members' | 'turnos' | 'cuadrante' | 'solicitudes' | 'solicitudes/normas' | 'intercambios' | 'historico' | 'saldos' | 'funciones';
   const go = (screen: Screen_) =>
     router.push({ pathname: `/group/[groupId]/${screen}`, params: { groupId } });
 
@@ -85,6 +85,10 @@ export default function GroupScreen() {
     ...(p.invite ? [{ screen: 'invite' as const, title: 'Invitar al grupo', detail: 'Un código o un enlace para que entren' }] : []),
     ...(p.resolveJoinRequests ? [{ screen: 'requests' as const, title: 'Solicitudes para entrar', detail: 'Quién ha pedido entrar en el grupo' }] : []),
     ...(p.viewMembers ? [{ screen: 'members' as const, title: p.grantInvite ? 'Miembros y permisos' : 'Miembros del grupo', detail: 'Quién está en el grupo y qué puede hacer' }] : []),
+    ...(p.configure && group.requestsEnabled !== false ? [{
+      screen: 'solicitudes/normas' as const, title: 'Normas para librar',
+      detail: 'Cuántos pueden librar a la vez, a quién le toca y quién aprueba',
+    }] : []),
     ...(p.configure ? [{ screen: 'turnos' as const, title: 'Turnos y ausencias', detail: 'Los turnos, los permisos y cuáles se pueden pedir' }] : []),
     ...(p.configure ? [{ screen: 'funciones' as const, title: 'Funciones del grupo', detail: 'Apagar lo que el grupo no usa: pedir días, intercambios, saldos' }] : []),
   ];

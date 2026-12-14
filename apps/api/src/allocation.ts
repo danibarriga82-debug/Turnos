@@ -208,6 +208,24 @@ export async function allocate(
   return result;
 }
 
+/**
+ * Cómo se decide quién libra (R9c), para que lo vea todo el grupo: el límite,
+ * si se usan las normas, qué cuenta y el orden de los permisos (por niveles,
+ * sin las vacaciones, que van siempre primero).
+ */
+export async function publicRules(db: DbService, groupId: string) {
+  const [g] = await db.query<{ dailyLimit: number | null } & Rules & { enabled: boolean }>(
+    `SELECT daily_off_limit AS "dailyLimit", allocation_enabled AS enabled, allocation_criteria AS criteria,
+            allocation_seniority_first AS "seniorityFirst", allocation_tiebreak AS tiebreak FROM groups WHERE id = $1`, [groupId]);
+  const types = await db.query<{ name: string; level: number; vacation: boolean }>(
+    `SELECT name, ${LEVEL} AS level, system_key IS NOT DISTINCT FROM 'vacation' AS vacation FROM shift_types
+      WHERE group_id = $1 AND kind = 'absence' AND archived_at IS NULL AND requestable ORDER BY level, sort_order, name`, [groupId]);
+  const levels = new Map<number, string[]>();
+  for (const t of types) if (!t.vacation) levels.set(t.level, [...(levels.get(t.level) ?? []), t.name]);
+  const order = [...levels.entries()].sort(([x], [y]) => x - y).map(([, names]) => names);
+  return { ...g!, order };
+}
+
 const SettingsInput = z.object({
   enabled: z.boolean(),
   criteria: z.array(z.enum(CRITERIA)).max(CRITERIA.length),

@@ -268,6 +268,11 @@ export interface BoardEntry {
   id: string; userId: string; userName: string; shiftTypeId: string | null; from: string; to: string; status: 'pending' | 'approved';
 }
 /** Ajustes de las solicitudes del grupo: límite diario (R6) y visibilidad (R7). */
+export interface GroupRules {
+  dailyLimit: number | null; enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; tiebreak: Tiebreak;
+  /** Permisos que se pueden pedir, por niveles (sin las vacaciones, que van siempre primero). */
+  order: string[][];
+}
 export interface RequestSettings { dailyLimit: number | null; visibleToMembers: boolean }
 /** Delegación de la aprobación (R2): solo llega a los administradores. */
 export interface Delegation { enabled: boolean; delegateId: string | null; delegateName: string | null }
@@ -280,6 +285,8 @@ export interface RequestsOverview {
   board: BoardEntry[];
   /** Solo para administradores. */
   settings: RequestSettings | null;
+  /** Cómo se decide quién libra si lo piden más de los que caben (R9c): lo ve todo el grupo. */
+  rules?: GroupRules;
   delegation: Delegation | null;
 }
 

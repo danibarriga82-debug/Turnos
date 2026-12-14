@@ -1304,6 +1304,30 @@ describe('Normas de reparto (R8, R9)', () => {
     await tiebreak('total', apart);
     for (const [who, day] of days) await put(who, day, null);
   });
+
+  test('asuntos propios y vacaciones, por año natural; el resto, los 12 meses anteriores; y lo ve todo el grupo (R9c)', async () => {
+    const brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+    const put = (userId: string, day: string, name: string | null) =>
+      call('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { cookie: ana, body: { shiftTypeIds: name ? [types[name]] : [] } });
+    // Diciembre del año anterior: la formación de Carmen cuenta (12 meses); el asunto propio de Bruno, no (otro año).
+    await put(carmenId, '2032-12-01', 'Formación');
+    await put(brunoId, '2032-12-02', 'Asuntos propios');
+    await ask(carmen, 'Asuntos propios', '2033-01-10'); // lunes
+    await ask(bruno, 'Asuntos propios', '2033-01-10');
+    const pending = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body.pending as
+      { fullDays: { day: string; ranking?: { userName: string; wins: boolean; daysOff: number | null; taken: { count: number } | null }[] }[] }[];
+    const d = pending.flatMap((r) => r.fullDays).find((f) => f.day === '2033-01-10');
+    assert.deepEqual(d?.ranking?.map((r) => `${r.userName}${r.wins ? ' ✓' : ''} ${r.daysOff} ${r.taken?.count}`), ['Bruno ✓ 0 0', 'Carmen 1 1']);
+
+    // Las normas las ve también quien no administra.
+    const rules = (await call('GET', `/groups/${groupId}/requests`, { cookie: carmen })).body.rules;
+    assert.equal(rules.dailyLimit, 1);
+    assert.equal(rules.enabled, true);
+    assert.equal(rules.tiebreak, 'total');
+    assert.ok(Array.isArray(rules.order) && !rules.order.flat().includes('Vacaciones'));
+    await put(carmenId, '2032-12-01', null);
+    await put(brunoId, '2032-12-02', null);
+  });
 });
 
 describe('Intercambio de turnos (R10)', () => {
