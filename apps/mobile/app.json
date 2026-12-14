@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Turnia",
-    "slug": "turnos",
+    "slug": "turnia",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -28,6 +28,12 @@
       "expo-router",
       "expo-notifications"
     ],
-    "primaryColor": "#0a1a4f"
+    "primaryColor": "#0a1a4f",
+    "extra": {
+      "eas": {
+        "projectId": "cfca06b3-51ea-4d46-ae81-1e29bd857eb0"
+      }
+    },
+    "owner": "casupol"
   }
 }
