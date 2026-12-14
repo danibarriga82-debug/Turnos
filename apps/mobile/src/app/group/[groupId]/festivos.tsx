@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { Text, TextInput } from '../../../ui';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Switch, Text, TextInput } from '../../../ui';
 import { showAlert } from '../../../alert';
 import { api, errorMessage } from '../../../api';
 import { fromSpanishDate } from '../../../calendar';

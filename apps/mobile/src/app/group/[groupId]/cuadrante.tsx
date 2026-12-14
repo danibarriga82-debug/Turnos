@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { createContext, type ReactNode, useContext, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { Text, TextInput } from '../../../ui';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Switch, Text, TextInput } from '../../../ui';
 import { showAlert } from '../../../alert';
 import { api, errorMessage, type GroupSettings, type Holiday, type RestWarning, type Placeholder, type RosterAssignment, type ShiftType } from '../../../api';
 import { authClient } from '../../../auth-client';

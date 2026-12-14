@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
-import { Text } from '../../../ui';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Switch, Text } from '../../../ui';
 import { api, errorMessage } from '../../../api';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';

@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
-import { Text, TextInput } from '../../../../ui';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Switch, Text, TextInput } from '../../../../ui';
 import { api, errorMessage, type AllocationSettings, type Criterion, type DayKind } from '../../../../api';
 import { fromSpanishDate, toSpanishDate } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
