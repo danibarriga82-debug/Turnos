@@ -2073,3 +2073,26 @@ describe('Turnos en el calendario del móvil (U6)', () => {
     assert.equal((await fetch(`${base}/calendar/nada.ics`)).status, 404);
   });
 });
+
+describe('Aviso de quien pide entrar en un grupo (N1c)', () => {
+  test('llega a quien administra y se da por leído al aceptarla', async () => {
+    const groupId = (await call('POST', `/organizations/${orgA}/groups`, { cookie: ana, body: { name: 'Grupo con puerta' } })).body.id as string;
+    const token = (await call('GET', `/groups/${groupId}/invitation`, { cookie: ana })).body.token as string;
+    const nuevo = await signUp('pide-entrar@example.com', 'Nuria Nueva');
+    const requestId = (await call('POST', `/invitations/${token}/join`, { cookie: nuevo })).body.requestId as string;
+
+    type N = { id: string; groupId: string; kind: string; body: string; link: string; read: boolean };
+    const mine = async (cookie: string) =>
+      ((await call('GET', '/notifications', { cookie })).body.items as N[]).filter((n) => n.groupId === groupId);
+    const [notice] = await mine(ana);
+    assert.ok(notice, 'a quien administra le llega el aviso');
+    assert.equal(notice.kind, 'join');
+    assert.equal(notice.link, 'requests');
+    assert.equal(notice.read, false);
+    assert.match(notice.body, /Nuria Nueva ha pedido entrar en el grupo/);
+    assert.equal((await mine(nuevo)).length, 0, 'quien la pide no recibe aviso');
+
+    assert.equal((await call('POST', `/groups/${groupId}/join-requests/${requestId}/approve`, { cookie: ana })).status, 200);
+    assert.equal((await mine(ana)).find((n) => n.id === notice.id)?.read, true, 'aceptada, ya no hay nada que hacer');
+  });
+});

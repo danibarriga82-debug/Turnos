@@ -9,14 +9,14 @@ const ReadInput = z.object({
 });
 type ReadInput = z.infer<typeof ReadInput>;
 
-/** Un aviso (N1): de una solicitud, un intercambio o un cambio de cuadrante. */
+/** Un aviso (N1): de una solicitud, un intercambio, un cambio de cuadrante o alguien que pide entrar en el grupo. */
 export interface AppNotification {
   id: string;
   groupId: string;
-  kind: 'request' | 'swap' | 'roster';
+  kind: 'request' | 'swap' | 'roster' | 'join';
   title: string;
   body: string;
-  link: 'solicitudes' | 'intercambios' | 'cuadrante';
+  link: 'solicitudes' | 'intercambios' | 'cuadrante' | 'requests';
   /** Primer día cambiado, en los de cuadrante: para abrirlo en esa fecha. */
   day: string | null;
   read: boolean;
