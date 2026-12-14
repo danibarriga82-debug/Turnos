@@ -8,6 +8,7 @@ import { addDays, fromSpanishDate, nextMonday, toSpanishDate, todayKey, weekdayO
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
 import { useLoad } from '../../../../useLoad';
+import { isWeeklyPattern } from '../../../../pattern-templates';
 import { tone } from '../../../../theme';
 
 /**
@@ -16,8 +17,10 @@ import { tone } from '../../../../theme';
  */
 export default function ApplyPatternScreen() {
   const { groupId, patternId, monday } = useLocalSearchParams<{ groupId: string; patternId: string; monday?: string }>();
-  // Ciclos de semanas (P5): empiezan en lunes.
-  const weekly = monday === '1';
+  // Ciclos de semanas (P5): empiezan en lunes. Se sabe al venir de «Usar este
+  // ciclo» o, desde la lista, porque es uno de los preparados que van por semanas.
+  const [weeklyFound, setWeeklyFound] = useState(false);
+  const weekly = monday === '1' || weeklyFound;
   const router = useRouter();
   const today = todayKey();
   const [from, setFrom] = useState(toSpanishDate(weekly ? nextMonday(today) : today));
@@ -27,8 +30,15 @@ export default function ApplyPatternScreen() {
   const [busy, setBusy] = useState(false);
 
   const { data, error: loadError } = useLoad(async () => {
-    const [group, patterns, roster] = await Promise.all([api.group(groupId), api.patterns(groupId), api.roster(groupId, today, today)]);
-    return { group, pattern: patterns.find((p) => p.id === patternId), roster };
+    const [group, patterns, roster, types] = await Promise.all([
+      api.group(groupId), api.patterns(groupId), api.roster(groupId, today, today), api.shiftTypes(groupId)]);
+    const pattern = patterns.find((p) => p.id === patternId);
+    if (monday !== '1' && pattern && isWeeklyPattern(pattern.steps, types)) {
+      setWeeklyFound(true);
+      // La fecha de inicio propuesta pasa al lunes, si nadie la ha cambiado aún.
+      setFrom((current) => (current === toSpanishDate(today) ? toSpanishDate(nextMonday(today)) : current));
+    }
+    return { group, pattern, roster };
   }, [groupId, patternId]);
 
   if (!data) return <Screen>{loadError ? <Text style={styles.error}>{loadError}</Text> : <ActivityIndicator />}</Screen>;

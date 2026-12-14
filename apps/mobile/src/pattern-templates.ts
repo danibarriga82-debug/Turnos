@@ -63,3 +63,15 @@ export function resolveTemplate(template: PatternTemplate, types: ShiftType[]): 
   const missing = [...new Set(template.steps.filter((_, i) => !steps[i]).map((s) => STEP_NAMES[s]))];
   return missing.length ? { missing } : { steps: steps as ShiftType[] };
 }
+
+/**
+ * Si un ciclo guardado es uno de los preparados que van por semanas (con los
+ * turnos de este grupo): entonces tiene que empezar en lunes.
+ */
+export function isWeeklyPattern(steps: string[], types: ShiftType[]): boolean {
+  return PATTERN_TEMPLATES.some((t) => {
+    if (!t.startsMonday || t.steps.length !== steps.length) return false;
+    const resolved = resolveTemplate(t, types);
+    return 'steps' in resolved && resolved.steps.every((type, i) => type.id === steps[i]);
+  });
+}
