@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from './ui';
 import { authClient } from './auth-client';
 import { API_URL } from './config';
 import { styles } from './styles';
 import { Screen } from './Screen';
 import { GradientBox, RosterArt } from './Decor';
+import { BrandLogo } from './Brand';
 import { colors, themed } from './theme';
 
 /** Inicio de sesión y alta con correo y contraseña. */
@@ -86,8 +87,7 @@ export function SignInForm({ intro }: { intro?: string }) {
       <Screen withHeader={!!intro} style={sign.transparent} contentStyle={[sign.content, wide && sign.contentWide]}>
         <View style={[sign.layout, wide && sign.layoutWide]}>
           <View style={[sign.brand, wide && sign.brandWide]}>
-            <Image source={require('../assets/icon.png')} style={sign.logo} accessibilityLabel="Icono de Turnos" />
-            <Text style={[sign.title, wide && sign.titleWide]}>Turnos</Text>
+            <BrandLogo light height={wide ? 92 : Math.min(64, (width - 48) / 4.9)} style={sign.logo} />
             <Text style={[sign.tagline, wide && sign.taglineWide]}>Tu cuadrante, siempre a mano.</Text>
             {wide && (
               <>
@@ -137,9 +137,7 @@ const sign = themed(() => StyleSheet.create({
   layoutWide: { flexDirection: 'row', alignItems: 'center', gap: 64 },
   brand: { alignItems: 'center', gap: 6 },
   brandWide: { flex: 1, alignItems: 'flex-start', gap: 10 },
-  logo: { width: 84, height: 84, borderRadius: 22, borderWidth: 3, borderColor: 'rgba(255,255,255,0.35)' },
-  title: { fontSize: 34, fontWeight: '800', color: '#fff', marginTop: 8, letterSpacing: 0.5 },
-  titleWide: { fontSize: 52 },
+  logo: { marginBottom: 6 },
   tagline: { fontSize: 16, color: 'rgba(255,255,255,0.82)' },
   taglineWide: { fontSize: 22 },
   features: { gap: 12, marginTop: 20 },

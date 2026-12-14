@@ -65,7 +65,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
       port: Number(env.SMTP_PORT || 465),
       user: env.SMTP_USER,
       password: required('SMTP_PASSWORD'),
-      from: env.MAIL_FROM || `Turnos <${env.SMTP_USER}>`,
+      from: env.MAIL_FROM || `Turnia <${env.SMTP_USER}>`,
     };
   } else if (env.NODE_ENV === 'production') {
     throw new Error('En producción hace falta configurar el correo (SMTP_USER y SMTP_PASSWORD)');

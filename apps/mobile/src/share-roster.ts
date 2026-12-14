@@ -61,7 +61,7 @@ export function rosterHtml({ group, title, days, rows, cell, holidays }: RosterP
 <table><thead><tr><th class="name"></th>${head}</tr></thead><tbody>${body}</tbody></table>
 ${legend ? `<div class="legend">${legend}</div>` : ''}
 ${holidayList ? `<div class="holidays">Festivos: ${holidayList}</div>` : ''}
-<div class="foot">Los días vacíos son libres. Hecho con Turnos.</div>
+<div class="foot">Los días vacíos son libres. Hecho con Turnia.</div>
 </body></html>`;
 }
 

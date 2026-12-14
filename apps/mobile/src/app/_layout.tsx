@@ -2,6 +2,7 @@ import { usePush } from '../push';
 import { colors, modeFrom, setThemeMode, themed, themeMode, tone } from '../theme';
 import { GroupTitle } from '../OrgTitle';
 import { HeaderActions } from '../HeaderMenu';
+import { BrandTitle } from '../Brand';
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -88,7 +89,7 @@ export default function RootLayout() {
         };
       }}>
         <Stack.Protected guard={!!session}>
-          <Stack.Screen name="index" options={{ title: 'Turnos' }} />
+          <Stack.Screen name="index" options={{ title: 'Turnia', headerTitle: () => <BrandTitle /> }} />
           <Stack.Screen name="avisos" options={{ title: 'Avisos' }} />
           <Stack.Screen name="perfil" options={{ title: 'Mi perfil' }} />
           <Stack.Screen name="ajustes" options={{ title: 'Ajustes' }} />

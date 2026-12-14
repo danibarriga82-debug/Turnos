@@ -12,7 +12,7 @@ const SIZE = 480;
 export async function pickPhoto(): Promise<string | null> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    showAlert('Sin permiso para ver tus fotos', 'Puedes darlo en los Ajustes del teléfono, en Expo Go o en Turnos.');
+    showAlert('Sin permiso para ver tus fotos', 'Puedes darlo en los Ajustes del teléfono, en Expo Go o en Turnia.');
     return null;
   }
   const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });

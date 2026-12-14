@@ -27,7 +27,7 @@ export default function InviteScreen() {
 
   function share() {
     if (!data) return;
-    const message = `Te invito al grupo «${data.group.name}» en Turnos.\nAbre este enlace: ${link}\nO escribe este código en la app: ${data.invitation.token}`;
+    const message = `Te invito al grupo «${data.group.name}» en Turnia.\nAbre este enlace: ${link}\nO escribe este código en la app: ${data.invitation.token}`;
     // Panel web (H2): en el ordenador casi nunca se puede «compartir»; se copia el mensaje.
     if (Platform.OS === 'web' && typeof navigator.share !== 'function') {
       navigator.clipboard.writeText(message).then(

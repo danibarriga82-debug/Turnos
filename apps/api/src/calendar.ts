@@ -49,7 +49,7 @@ export type FeedDay = { groupId: string; groupName: string; day: string; type: T
 
 /** El calendario (iCalendar) con los turnos y ausencias de la persona. */
 export function icsOf(days: FeedDay[], now = new Date()): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Turnos//Cuadrante//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Turnia//Cuadrante//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'X-WR-CALNAME:Mis turnos', `X-WR-TIMEZONE:${TIME_ZONE}`, 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   const created = stamp(now);
   for (const { groupId, groupName, day, type } of days) {

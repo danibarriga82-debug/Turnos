@@ -1,4 +1,4 @@
-# Política de privacidad de Turnos
+# Política de privacidad de Turnia
 
 > **BORRADOR, pendiente de revisión por un asesor jurídico.** No publicar tal cual.
 > Lo que está entre corchetes `[ ]` hay que completarlo o decidirlo. Al final hay
@@ -12,9 +12,9 @@ El responsable del tratamiento de tus datos es [nombre y apellidos o razón soci
 
 [Si se nombra un delegado de protección de datos, indicar aquí cómo contactarlo.]
 
-## 2. Qué es Turnos
+## 2. Qué es Turnia
 
-Turnos es una aplicación para organizar cuadrantes de trabajo: turnos, ausencias, solicitudes de días libres e intercambios de turno entre compañeros. La usan organizaciones (empresas, servicios, unidades de trabajo) y las personas que pertenecen a sus grupos.
+Turnia es una aplicación para organizar cuadrantes de trabajo: turnos, ausencias, solicitudes de días libres e intercambios de turno entre compañeros. La usan organizaciones (empresas, servicios, unidades de trabajo) y las personas que pertenecen a sus grupos.
 
 ## 3. Qué datos tratamos
 
@@ -99,7 +99,7 @@ Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Es
 
 ## 10. Edad mínima
 
-Turnos es una herramienta de trabajo. Para crear una cuenta hay que tener al menos [16] años. [Confirmar la edad con el asesor.]
+Turnia es una herramienta de trabajo. Para crear una cuenta hay que tener al menos [16] años. [Confirmar la edad con el asesor.]
 
 ## 11. Seguridad
 
@@ -113,7 +113,7 @@ Si cambiamos algo importante, te lo diremos dentro de la app antes de que se apl
 
 ## Dudas para el asesor (borrar antes de publicar)
 
-1. **¿Quién es el responsable cuando la organización es una empresa?** Si una empresa usa Turnos para organizar a su plantilla, puede que la empresa sea la responsable de esos datos y Turnos solo el encargado del tratamiento. En ese caso haría falta un contrato de encargo con cada empresa (sobre todo con el plan de empresa) y cambiaría el punto 4.
+1. **¿Quién es el responsable cuando la organización es una empresa?** Si una empresa usa Turnia para organizar a su plantilla, puede que la empresa sea la responsable de esos datos y Turnia solo el encargado del tratamiento. En ese caso haría falta un contrato de encargo con cada empresa (sobre todo con el plan de empresa) y cambiaría el punto 4.
 2. **Bajas médicas.** Son datos de salud (categoría especial). ¿Qué base legal aplica? ¿Basta con que solo las vean los administradores, o hace falta algo más (por ejemplo, no guardar el motivo y anotar solo «Ausencia»)?
 3. **Plazo de conservación** del histórico de quien se va y del registro de cambios (decisión A4 de la app, que quedó pendiente).
 4. **Edad mínima** para crear una cuenta.

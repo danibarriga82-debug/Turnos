@@ -112,7 +112,7 @@ export function createAuth(config: ApiConfig, pool: pg.Pool, mailer: Mailer) {
           await mailer.send({
             to: email,
             subject: `${otp} es tu código para cambiar la contraseña`,
-            text: `Tu código para cambiar la contraseña de Turnos es: ${otp}\n\n`
+            text: `Tu código para cambiar la contraseña de Turnia es: ${otp}\n\n`
               + 'Caduca en 10 minutos. Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.',
           });
         },
