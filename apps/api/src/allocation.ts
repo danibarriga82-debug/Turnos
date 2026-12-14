@@ -15,15 +15,23 @@ import { ZodPipe } from './validation.js';
  *  2. Después, quien ha librado menos días del
  *     mismo tipo que el pedido (fin de semana, noche, noche de fin de semana
  *     o resto) y/o la antigüedad (cuanto más antigua, antes).
+ *  3. Si siguen empatados (R9b), lo que elija el administrador: quien menos
+ *     días ha librado en total ese año, o quien menos por el motivo que pide
+ *     (los del mismo nivel cuentan como uno; si empatan, los niveles de
+ *     debajo). Las vacaciones y las bajas no cuentan para desempatar.
  *
  * Solo cuentan los parámetros que el administrador ha activado.
  */
 export const CRITERIA = ['reason', 'weekend', 'night', 'weekend_night', 'other', 'seniority'] as const;
 export type Criterion = (typeof CRITERIA)[number];
+export const TIEBREAKS = ['total', 'reason', 'none'] as const;
+export type Tiebreak = (typeof TIEBREAKS)[number];
 export interface Rules {
   criteria: Criterion[];
   /** Con días librados y antigüedad activos, cuál se mira antes. */
   seniorityFirst: boolean;
+  /** Si siguen empatados (R9b). */
+  tiebreak: Tiebreak;
 }
 /** Tipo de día (R9). Los festivos cuentan como fin de semana. */
 export type DayKind = 'weekend' | 'night' | 'weekend_night' | 'other';
@@ -41,6 +49,9 @@ export interface Candidate {
   offDays: string[];
   /** De ellos, los que eran de noche. */
   offNights: string[];
+  /** Permisos librados ese año, sin vacaciones ni bajas, para desempatar: día y tipo, emparejados. */
+  takenDays: string[];
+  takenTypes: string[];
 }
 
 export interface Ranked {
@@ -54,6 +65,8 @@ export interface Ranked {
   daysOff: number | null;
   /** null si no se tiene en cuenta. */
   seniority: string | null;
+  /** Para desempatar (R9b): días librados en total o por ese motivo, sin vacaciones ni bajas; null sin desempate. */
+  taken: { by: 'total' | 'reason'; count: number } | null;
   /** Le tocaría librar según las normas. */
   wins: boolean;
   /** Empata con otros por la última plaza: las normas no deciden. */
@@ -69,10 +82,12 @@ export function dayKind(weekend: boolean, night: boolean): DayKind {
  * Si el empate llega a la última plaza, no elige: los marca como empatados.
  * @param isWeekend sábado, domingo o festivo.
  * @param reasonRank posición del motivo (0, vacaciones).
+ * @param reasonLevel nivel de preferencia del motivo, aunque no se use el orden (para desempatar por motivo).
  */
 export function rank(
   day: string, places: number, candidates: Candidate[], rules: Rules,
   isWeekend: (day: string) => boolean, reasonRank: (shiftTypeId: string) => number,
+  reasonLevel: (shiftTypeId: string) => number = reasonRank,
 ): Ranked[] {
   const active = new Set<Criterion>(rules.criteria);
   // Si las noches de fin de semana no se distinguen, son un fin de semana o una noche más.
@@ -85,15 +100,33 @@ export function rank(
     const kind = kindOf(day, c.night);
     const nights = new Set(c.offNights);
     const daysOff = c.offDays.filter((d) => kindOf(d, nights.has(d)) === kind).length;
-    return { ...c, kind, daysOff, reason: reasonRank(c.shiftTypeId) };
+    // Días distintos librados por nivel de motivo, para desempatar.
+    const byLevel = new Map<number, Set<string>>();
+    c.takenDays.forEach((d, i) => {
+      const level = reasonLevel(c.takenTypes[i]!);
+      byLevel.set(level, (byLevel.get(level) ?? new Set()).add(d));
+    });
+    const level = reasonLevel(c.shiftTypeId);
+    return { ...c, kind, daysOff, reason: reasonRank(c.shiftTypeId), level, byLevel, total: new Set(c.takenDays).size };
   });
+  // Por motivo: primero los días de su nivel y, si empatan, los de los niveles de debajo.
+  const levels = [...new Set(rows.flatMap((r) => [r.level, ...r.byLevel.keys()]))].sort((a, b) => a - b);
+  const ladder = (r: (typeof rows)[number]) => levels.filter((l) => l >= r.level).map((l) => r.byLevel.get(l)?.size ?? 0);
   type Row = (typeof rows)[number];
   // Los días librados solo se comparan si ese tipo de día está activo para todos los que empatan en el motivo.
   const daysCount = (row: Row) => rows.every((o) => o.reason !== row.reason || active.has(o.kind));
   const byDays = (a: Row, b: Row) => (daysCount(a) ? a.daysOff - b.daysOff : 0);
   const bySeniority = (a: Row, b: Row) => (active.has('seniority') ? a.seniority.localeCompare(b.seniority) : 0);
+  const byTiebreak = (a: Row, b: Row) => {
+    if (rules.tiebreak === 'total') return a.total - b.total;
+    if (rules.tiebreak !== 'reason') return 0;
+    const [x, y] = [ladder(a), ladder(b)];
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+    return 0;
+  };
   const compare = (a: Row, b: Row) => a.reason - b.reason
-    || (rules.seniorityFirst ? bySeniority(a, b) || byDays(a, b) : byDays(a, b) || bySeniority(a, b));
+    || (rules.seniorityFirst ? bySeniority(a, b) || byDays(a, b) : byDays(a, b) || bySeniority(a, b))
+    || byTiebreak(a, b);
   rows.sort((a, b) => compare(a, b) || a.userName.localeCompare(b.userName, 'es'));
 
   const lastIn = rows[places - 1];
@@ -104,6 +137,8 @@ export function rank(
     return {
       requestId: r.requestId, userId: r.userId, userName: r.userName, shiftTypeId: r.shiftTypeId, kind: r.kind,
       daysOff: daysCount(r) ? r.daysOff : null, seniority: active.has('seniority') ? r.seniority : null,
+      taken: rules.tiebreak === 'total' ? { by: 'total', count: r.total }
+        : rules.tiebreak === 'reason' ? { by: 'reason', count: r.byLevel.get(r.level)?.size ?? 0 } : null,
       wins: i < places && !tied, tied,
     };
   });
@@ -131,12 +166,17 @@ const LEVEL = `(dense_rank() OVER (ORDER BY system_key IS NOT DISTINCT FROM 'vac
   CASE WHEN allocation_order IS NULL THEN sort_order END,
   CASE WHEN allocation_order IS NULL THEN id END) - 1)::int`;
 
-/** Posición de cada motivo: vacaciones, 0; los demás según el orden del administrador, o todos igual si no lo usa. */
-async function reasonRanks(db: DbService, groupId: string, ordered: boolean): Promise<(shiftTypeId: string) => number> {
+/**
+ * Posición de cada motivo: vacaciones, 0; los demás según el orden del
+ * administrador, o todos igual si no lo usa. `level`, el nivel real, para
+ * desempatar por motivo.
+ */
+async function reasonRanks(db: DbService, groupId: string, ordered: boolean) {
   const types = await db.query<{ id: string; level: number }>(
     `SELECT id, ${LEVEL} AS level FROM shift_types WHERE group_id = $1 AND kind = 'absence'`, [groupId]);
-  const position = new Map(types.map((t) => [t.id, ordered ? t.level : Math.min(t.level, 1)]));
-  return (id) => position.get(id) ?? types.length;
+  const levels = new Map(types.map((t) => [t.id, t.level]));
+  const level = (id: string) => levels.get(id) ?? types.length;
+  return { rank: (id: string) => (ordered ? level(id) : Math.min(level(id), 1)), level };
 }
 
 /**
@@ -148,19 +188,22 @@ export async function allocate(
 ): Promise<Map<string, Ranked[]>> {
   const result = new Map<string, Ranked[]>();
   const [settings] = await db.query<Rules & { enabled: boolean }>(
-    `SELECT allocation_enabled AS enabled, allocation_criteria AS criteria, allocation_seniority_first AS "seniorityFirst" FROM groups WHERE id = $1`, [group.id]);
+    `SELECT allocation_enabled AS enabled, allocation_criteria AS criteria, allocation_seniority_first AS "seniorityFirst",
+            allocation_tiebreak AS tiebreak FROM groups WHERE id = $1`, [group.id]);
   if (!settings?.enabled || days.length === 0) return result;
   const years = days.map((d) => d.day.slice(0, 4)).sort();
   const isWeekend = await weekendCheck(db, group, `${years[0]}-01-01`, `${years[years.length - 1]}-12-31`);
-  const reasonRank = await reasonRanks(db, group.id, settings.criteria.includes('reason'));
+  const reasons = await reasonRanks(db, group.id, settings.criteria.includes('reason'));
   for (const { day, approved } of days) {
     const candidates = await db.query<Candidate>(
       `SELECT request_id AS "requestId", user_id AS "userId", user_name AS "userName", shift_type_id AS "shiftTypeId",
               to_char(seniority, 'YYYY-MM-DD') AS seniority, night,
               ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(off_days) d) AS "offDays",
-              ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(off_nights) d) AS "offNights"
+              ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(off_nights) d) AS "offNights",
+              ARRAY(SELECT to_char(d, 'YYYY-MM-DD') FROM unnest(taken_days) WITH ORDINALITY AS x(d, i) ORDER BY i) AS "takenDays",
+              taken_types::text[] AS "takenTypes"
          FROM app.allocation_candidates($1, $2::date)`, [group.id, day]);
-    result.set(day, rank(day, Math.max(0, limit - approved), candidates, settings, isWeekend, reasonRank));
+    result.set(day, rank(day, Math.max(0, limit - approved), candidates, settings, isWeekend, reasons.rank, reasons.level));
   }
   return result;
 }
@@ -169,6 +212,8 @@ const SettingsInput = z.object({
   enabled: z.boolean(),
   criteria: z.array(z.enum(CRITERIA)).max(CRITERIA.length),
   seniorityFirst: z.boolean(),
+  /** Si siguen empatados (R9b). Sin él, se queda como estaba. */
+  tiebreak: z.enum(TIEBREAKS).optional(),
   /** Permisos por niveles de preferencia: los de un mismo nivel valen igual (las vacaciones van siempre delante). */
   order: z.array(z.array(z.uuid()).min(1).max(100)).max(100)
     .refine((levels) => new Set(levels.flat()).size === levels.flat().length, 'Un permiso no puede estar en dos niveles'),
@@ -186,7 +231,8 @@ export class AllocationController {
   async get(@Param('groupId', ParseUUIDPipe) groupId: string) {
     await this.requireAdmin(groupId);
     const [settings] = await this.db.query<Rules & { enabled: boolean }>(
-      `SELECT allocation_enabled AS enabled, allocation_criteria AS criteria, allocation_seniority_first AS "seniorityFirst" FROM groups WHERE id = $1`, [groupId]);
+      `SELECT allocation_enabled AS enabled, allocation_criteria AS criteria, allocation_seniority_first AS "seniorityFirst",
+            allocation_tiebreak AS tiebreak FROM groups WHERE id = $1`, [groupId]);
     const order = await this.db.query<{ id: string; name: string; vacation: boolean; level: number }>(
       `SELECT id, name, system_key IS NOT DISTINCT FROM 'vacation' AS vacation, ${LEVEL} AS level FROM shift_types
         WHERE group_id = $1 AND kind = 'absence' AND archived_at IS NULL AND requestable
@@ -205,8 +251,10 @@ export class AllocationController {
   @Put()
   async set(@Param('groupId', ParseUUIDPipe) groupId: string, @Body(new ZodPipe(SettingsInput)) body: SettingsInput) {
     await this.requireAdmin(groupId);
-    await this.db.query('UPDATE groups SET allocation_enabled = $2, allocation_criteria = $3, allocation_seniority_first = $4 WHERE id = $1',
-      [groupId, body.enabled, body.criteria, body.seniorityFirst]);
+    await this.db.query(
+      `UPDATE groups SET allocation_enabled = $2, allocation_criteria = $3, allocation_seniority_first = $4,
+              allocation_tiebreak = coalesce($5, allocation_tiebreak) WHERE id = $1`,
+      [groupId, body.enabled, body.criteria, body.seniorityFirst, body.tiebreak ?? null]);
     await this.db.query(
       `UPDATE shift_types SET allocation_order = ($3::int[])[array_position($2::uuid[], id)]
         WHERE group_id = $1 AND kind = 'absence'`,

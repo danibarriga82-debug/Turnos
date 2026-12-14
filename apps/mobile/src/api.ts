@@ -242,17 +242,22 @@ export interface Ranked {
   kind: DayKind;
   /** null si no se tienen en cuenta. */
   daysOff: number | null; seniority: string | null;
+  /** Para desempatar (R9b): días librados en total o por ese motivo, sin vacaciones ni bajas. */
+  taken: { by: 'total' | 'reason'; count: number } | null;
   wins: boolean;
   /** Empata por la última plaza: decide el administrador. */
   tied: boolean;
 }
 /** Parámetros de reparto (R9): solo cuentan los que activa el administrador. */
 export type Criterion = 'reason' | DayKind | 'seniority';
+/** Si siguen empatados (R9b): quien menos ha librado en total, quien menos por ese motivo, o decide el administrador. */
+export type Tiebreak = 'total' | 'reason' | 'none';
 export interface AllocationSettings {
   enabled: boolean;
   criteria: Criterion[];
   /** Con días librados y antigüedad activos, cuál va antes. */
   seniorityFirst: boolean;
+  tiebreak: Tiebreak;
   /** Permisos que se pueden pedir, por nivel de preferencia; los del mismo nivel valen igual. Las vacaciones, siempre primero. */
   order: { id: string; name: string; vacation: boolean; level: number }[];
   /** `profileDate`: fecha de ingreso que la persona puso en su perfil (U1). */
@@ -464,7 +469,7 @@ export const api = {
   setSwapSettings: (groupId: string, settings: SwapSettings) =>
     request<SwapSettings>('PUT', `/groups/${groupId}/swaps/settings`, settings),
   allocation: (groupId: string) => request<AllocationSettings>('GET', `/groups/${groupId}/allocation`),
-  setAllocation: (groupId: string, settings: { enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; order: string[][] }) =>
+  setAllocation: (groupId: string, settings: { enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; tiebreak: Tiebreak; order: string[][] }) =>
     request<AllocationSettings>('PUT', `/groups/${groupId}/allocation`, settings),
   setSeniority: (groupId: string, userId: string, seniority: string | null) =>
     request<{ userId: string; seniority: string | null }>('PUT', `/groups/${groupId}/allocation/people/${userId}`, { seniority }),

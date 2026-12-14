@@ -1262,6 +1262,48 @@ describe('Normas de reparto (R8, R9)', () => {
     await settings({ enabled: true, criteria: ['reason', 'weekend'], seniorityFirst: false, order: [] });
     assert.deepEqual(await ranking('2031-03-15'), ['Bruno ✓ weekend 0', 'Carmen weekend 1']);
   });
+  test('si siguen empatados: quien menos ha librado en total o por ese motivo, sin vacaciones ni bajas (R9b)', async () => {
+    const brunoId = (await sql(ownerUrl, `SELECT id FROM users WHERE email = 'bruno@example.com'`))[0]![0]!;
+    const put = (userId: string, day: string, name: string | null) =>
+      call('PUT', `/groups/${groupId}/roster/${userId}/${day}`, { cookie: ana, body: { shiftTypeIds: name ? [types[name]] : [] } });
+    // Carmen: 1 asunto propio y 4 días de vacaciones. Bruno: 3 días de formación.
+    const days: [string, string, string][] = [
+      [carmenId, '2032-01-12', 'Asuntos propios'],
+      ...['2032-01-20', '2032-01-21', '2032-01-22', '2032-01-23'].map((d): [string, string, string] => [carmenId, d, 'Vacaciones']),
+      ...['2032-01-13', '2032-01-14', '2032-01-15'].map((d): [string, string, string] => [brunoId, d, 'Formación']),
+    ];
+    for (const [who, day, name] of days) await put(who, day, name);
+    await ask(carmen, 'Asuntos propios', '2032-02-01'); // domingo: ninguno ha librado un fin de semana
+    await ask(bruno, 'Asuntos propios', '2032-02-01');
+    const order = async () => {
+      const pending = (await call('GET', `/groups/${groupId}/requests`, { cookie: ana })).body.pending as
+        { fullDays: { day: string; ranking?: { userName: string; wins: boolean; tied: boolean; taken: { by: string; count: number } | null }[] }[] }[];
+      const d = pending.flatMap((r) => r.fullDays).find((f) => f.day === '2032-02-01');
+      return d?.ranking?.map((r) => `${r.userName}${r.wins ? ' ✓' : r.tied ? ' =' : ''} ${r.taken ? `${r.taken.by} ${r.taken.count}` : '-'}`);
+    };
+    const tiebreak = (value: string, order: (string | undefined)[][]) => settings({ enabled: true, criteria: ['reason', ...DAYS], seniorityFirst: false, tiebreak: value, order });
+    const equal = [[types['Asuntos propios'], types['Formación']]];
+    const apart = [[types['Asuntos propios']], [types['Formación']]];
+
+    // En total, sin las vacaciones: Carmen 1, Bruno 3.
+    assert.equal((await tiebreak('total', apart)).body.tiebreak, 'total');
+    assert.deepEqual(await order(), ['Carmen ✓ total 1', 'Bruno total 3']);
+    // Por motivo, con asuntos propios y formación al mismo nivel: cuentan como uno.
+    await tiebreak('reason', equal);
+    assert.deepEqual(await order(), ['Carmen ✓ reason 1', 'Bruno reason 3']);
+    // Por motivo, separados: asuntos propios primero (Bruno 0, Carmen 1).
+    await tiebreak('reason', apart);
+    assert.deepEqual(await order(), ['Bruno ✓ reason 0', 'Carmen reason 1']);
+    // Sin desempate, decide el administrador.
+    await tiebreak('none', apart);
+    assert.deepEqual(await order(), ['Bruno = -', 'Carmen = -']);
+    // Sin decirlo, se queda como estaba.
+    assert.equal((await settings({ enabled: true, criteria: ['reason', ...DAYS], seniorityFirst: false, order: apart })).body.tiebreak, 'none');
+    assert.equal((await tiebreak('otro', apart)).status, 400);
+
+    await tiebreak('total', apart);
+    for (const [who, day] of days) await put(who, day, null);
+  });
 });
 
 describe('Intercambio de turnos (R10)', () => {

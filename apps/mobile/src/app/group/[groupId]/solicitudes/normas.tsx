@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Switch, Text, TextInput } from '../../../../ui';
-import { api, errorMessage, type AllocationSettings, type Criterion, type DayKind } from '../../../../api';
+import { api, errorMessage, type AllocationSettings, type Criterion, type DayKind, type Tiebreak } from '../../../../api';
 import { fromSpanishDate, toSpanishDate } from '../../../../calendar';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
@@ -14,6 +14,12 @@ const DAYS: { value: DayKind; label: string; hint: string }[] = [
   { value: 'night', label: 'Noches', hint: 'Si el día pedido tienen turno de noche, va antes quien menos noches ha librado.' },
   { value: 'weekend_night', label: 'Noches de fin de semana', hint: 'Se cuentan aparte. Si no lo activas, cuentan como un fin de semana más.' },
   { value: 'other', label: 'Resto de días', hint: 'Los demás días: va antes quien menos ha librado.' },
+];
+
+const TIEBREAKS: { value: Tiebreak; label: string }[] = [
+  { value: 'total', label: 'Quien menos días ha librado en total este año' },
+  { value: 'reason', label: 'Quien menos días ha librado por el mismo motivo que pide' },
+  { value: 'none', label: 'Nadie: decido yo' },
 ];
 
 /** Los permisos por niveles de preferencia, sin las vacaciones, que no se mueven. */
@@ -45,8 +51,10 @@ export default function AllocationScreen() {
     }
   }
 
-  const save = (s: AllocationSettings, change: Partial<{ enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; order: string[][] }>) =>
-    run(() => api.setAllocation(groupId, { enabled: s.enabled, criteria: s.criteria, seniorityFirst: s.seniorityFirst, order: levelsOf(s), ...change }));
+  const save = (s: AllocationSettings, change: Partial<{ enabled: boolean; criteria: Criterion[]; seniorityFirst: boolean; tiebreak: Tiebreak; order: string[][] }>) =>
+    run(() => api.setAllocation(groupId, {
+      enabled: s.enabled, criteria: s.criteria, seniorityFirst: s.seniorityFirst, tiebreak: s.tiebreak, order: levelsOf(s), ...change,
+    }));
 
   /** Sube o baja un nivel entero. */
   function move(s: AllocationSettings, index: number, delta: number) {
@@ -215,7 +223,23 @@ export default function AllocationScreen() {
             </>
           )}
 
-          <Text style={styles.hint}>Si con lo que has activado hay un empate, la app te lo dice y decides tú.</Text>
+          <Text style={styles.section}>Si siguen empatados</Text>
+          <Text style={styles.hint}>Cuando con todo lo anterior varias personas quedan igual, ¿a quién le toca antes?</Text>
+          {TIEBREAKS.map((t) => (
+            <Pressable key={t.value} style={[local.option, data.tiebreak === t.value && local.optionOn]} disabled={busy}
+              onPress={() => data.tiebreak !== t.value && void save(data, { tiebreak: t.value })}>
+              <Text style={[styles.rowTitle, styles.flex]}>{t.label}</Text>
+              {data.tiebreak === t.value && <Text style={local.check}>✓</Text>}
+            </Pressable>
+          ))}
+          {data.tiebreak === 'reason' && (
+            <Text style={styles.hint}>
+              Los permisos que están al mismo nivel en el orden cuentan como el mismo. Si aun así empatan, se miran los días
+              librados por los permisos de los niveles de debajo, de uno en uno.
+            </Text>
+          )}
+          {data.tiebreak !== 'none' && <Text style={styles.hint}>Las vacaciones y las bajas no cuentan para desempatar.</Text>}
+          <Text style={styles.hint}>Si después de todo sigue habiendo empate, la app te lo dice y decides tú.</Text>
         </>
       )}
     </Screen>

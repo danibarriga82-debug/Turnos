@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Switch, Text, TextInput } from '../../../../ui';
 import { showAlert } from '../../../../alert';
-import { api, errorMessage, type DayKind, type Member, type ShiftRequest } from '../../../../api';
-import { toSpanishDate } from '../../../../calendar';
+import { api, errorMessage, type Member, type ShiftRequest } from '../../../../api';
+import { AllocationCard } from '../../../../AllocationCard';
 import { RequestSummary, STATUS, requestDays } from '../../../../requests';
 import { Screen } from '../../../../Screen';
 import { styles } from '../../../../styles';
@@ -96,25 +96,8 @@ export default function RequestsScreen() {
               {overview.pending.length === 0 && <Text style={styles.hint}>No hay solicitudes pendientes.</Text>}
               {overview.pending.map((r) => (
                 <RequestSummary key={r.id} request={r} type={typeOf(r)} showName>
-                  {r.fullDays && r.fullDays.length > 0 && (
-                    <Text style={local.full}>
-                      ⚠ Supera el límite de {r.fullDays[0]!.limit} {r.fullDays[0]!.limit === 1 ? 'persona libre' : 'personas libres'} al día:{' '}
-                      {r.fullDays.map((d) => `${toSpanishDate(d.day).slice(0, 5)} (${d.approved} ya libran, ${d.pending} lo piden)`).join(', ')}.
-                      Puedes aprobarla igualmente.
-                    </Text>
-                  )}
-                  {r.fullDays?.filter((d) => d.ranking).map((d) => (
-                    <View key={d.day} style={local.ranking}>
-                      <Text style={local.rankingTitle}>Según las normas, el {toSpanishDate(d.day)}:</Text>
-                      {d.ranking!.map((c, i) => (
-                        <Text key={c.requestId} style={[local.rankingRow, c.requestId === r.id && local.rankingMe]}>
-                          {i + 1}. {c.userName}{c.wins ? ' ✓ le toca' : c.tied ? ' (empate)' : ''} · {nameOfType(c.shiftTypeId)}
-                          {c.daysOff === null ? '' : ` · ${KIND[c.kind](c.daysOff)}`}
-                          {c.seniority === null ? '' : ` · antigüedad desde ${toSpanishDate(c.seniority)}`}
-                        </Text>
-                      ))}
-                      {d.ranking!.some((c) => c.tied) && <Text style={local.rankingRow}>Hay empate: decides tú.</Text>}
-                    </View>
+                  {r.fullDays?.map((d) => (
+                    <AllocationCard key={d.day} load={d} requestId={r.id} userName={r.userName} typeName={nameOfType} />
                   ))}
                   <TextInput style={styles.input} placeholder="Comentario para la persona (opcional)" maxLength={200}
                     value={notes[r.id] ?? ''} onChangeText={(text) => setNotes({ ...notes, [r.id]: text })} />
@@ -255,20 +238,7 @@ const local = themed(() => StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, borderColor: tone('#dde5f3'), borderRadius: 10 },
   optionOn: { borderColor: tone('#1a5cf6'), backgroundColor: tone('#e8effe') },
   check: { color: tone('#1a5cf6'), fontSize: 18, fontWeight: '700' },
-  full: { fontSize: 13, color: tone('#c62828'), fontWeight: '600' },
   boardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: tone('#eef1f5') },
   badge: { fontSize: 12, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   limit: { width: 110, textAlign: 'center' },
-  ranking: { backgroundColor: tone('#f4f7fb'), borderRadius: 8, padding: 8, gap: 2 },
-  rankingTitle: { fontSize: 13, fontWeight: '600', color: tone('#333') },
-  rankingRow: { fontSize: 13, color: tone('#444') },
-  rankingMe: { fontWeight: '700', color: tone('#111') },
 }));
-
-/** Cómo se explica cuántos días de ese tipo ha librado cada persona (R9). */
-const KIND: Record<DayKind, (n: number) => string> = {
-  weekend: (n) => `${n} ${n === 1 ? 'día de fin de semana o festivo librado' : 'días de fin de semana o festivos librados'}`,
-  night: (n) => `${n} ${n === 1 ? 'noche librada' : 'noches libradas'}`,
-  weekend_night: (n) => `${n} ${n === 1 ? 'noche de fin de semana librada' : 'noches de fin de semana libradas'}`,
-  other: (n) => `${n} ${n === 1 ? 'día laborable librado' : 'días laborables librados'}`,
-};
