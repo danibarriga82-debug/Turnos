@@ -11,6 +11,7 @@ import {
 } from '../../../calendar';
 import { HOLIDAY_RED, holidayDate, regionName } from '../../../holidays';
 import { Screen, SheetScroll } from '../../../Screen';
+import { Swipe } from '../../../Swipe';
 import { abbrOf, hoursLabel, textColorOn } from '../../../shift-types';
 import { colors, themed, tone } from '../../../theme';
 import { styles } from '../../../styles';
@@ -179,6 +180,7 @@ export default function RosterScreen() {
 
       {error && <Text style={styles.error}>{error}</Text>}
 
+      <Swipe onNext={() => setAnchor(movePeriod(mode, anchor, 1))} onPrevious={() => setAnchor(movePeriod(mode, anchor, -1))}>
       {current === 'mine' && myId && mode === 'week' && (
         <MyWeek days={days} today={today} cell={(day) => cell(myKey!, day)} onPress={tapMyDay} />
       )}
@@ -189,17 +191,24 @@ export default function RosterScreen() {
       {current === 'mine' && myId && mode === 'year' && (
         <MyYear days={days} today={today} cell={(day) => cell(myKey!, day)} onPressMonth={openMonth} />
       )}
-      {current === 'mine' && myKey && (
-        <Pressable onPress={openSummary(myKey)!}><Text style={styles.link}>Ver mi histórico de días librados</Text></Pressable>
-      )}
       {current === 'group' && mode === 'month' && (
         <GroupCalendar days={days} today={today} members={rows} cell={cell} onPress={setDayList} warn={anyRestWarn} />
       )}
-      {current === 'group' && mode === 'month' && rows.length > 0 && <Text style={styles.section}>Por persona</Text>}
-      {current === 'group' && (
-        <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'} warn={restWarn}
-          onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} onPressName={openSummary} />
+      </Swipe>
+      {current === 'mine' && myKey && (
+        <Pressable onPress={openSummary(myKey)!}><Text style={styles.link}>Ver mi histórico de días librados</Text></Pressable>
       )}
+      {current === 'group' && mode === 'month' && rows.length > 0 && <Text style={styles.section}>Por persona</Text>}
+      {current === 'group' && (() => {
+        const table = (
+          <GroupTable days={days} today={today} members={rows} myId={myKey} cell={cell} compact={mode === 'year'} fit={mode === 'week'} warn={restWarn}
+            onPress={(key, name, day) => openDay(key, name, day)} onPressMonth={openMonth} onPressName={openSummary} />
+        );
+        // La semana cabe entera: se puede deslizar. El mes y el año se mueven de lado, así que solo con las flechas.
+        return mode === 'week'
+          ? <Swipe onNext={() => setAnchor(movePeriod(mode, anchor, 1))} onPrevious={() => setAnchor(movePeriod(mode, anchor, -1))}>{table}</Swipe>
+          : table;
+      })()}
 
       {mode !== 'year' && (
         <Pressable style={styles.buttonSecondary} disabled={sharing} accessibilityRole="button" onPress={() => void share()}>

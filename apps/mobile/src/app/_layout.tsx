@@ -99,7 +99,8 @@ export default function RootLayout() {
           <Stack.Screen name="group/[groupId]/invite" options={{ title: 'Invitar' }} />
           <Stack.Screen name="group/[groupId]/requests" options={{ title: 'Solicitudes para entrar' }} />
           <Stack.Screen name="group/[groupId]/members" options={{ title: 'Miembros' }} />
-          <Stack.Screen name="group/[groupId]/cuadrante" options={{ title: 'Cuadrante' }} />
+          {/* Volver atrás solo desde el borde izquierdo: deslizar sobre el calendario cambia de mes (C6). */}
+          <Stack.Screen name="group/[groupId]/cuadrante" options={{ title: 'Cuadrante', fullScreenGestureEnabled: false }} />
           <Stack.Screen name="group/[groupId]/ciclos/index" options={{ title: 'Ciclos' }} />
           <Stack.Screen name="group/[groupId]/ciclos/[patternId]" options={{ title: 'Ciclo' }} />
           <Stack.Screen name="group/[groupId]/ciclos/aplicar" options={{ title: 'Aplicar ciclo' }} />
