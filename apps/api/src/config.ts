@@ -24,6 +24,8 @@ export interface ApiConfig {
   pushEnabled?: boolean;
   /** Envío de correo (códigos para recuperar la contraseña). Sin él, en desarrollo se escriben en la consola. */
   smtp?: SmtpConfig;
+  /** En producción sin correo todavía (MAIL_DISABLED=true): no se envía nada y no se escriben los códigos. */
+  mailDisabled?: boolean;
 }
 
 export interface SmtpConfig {
@@ -68,7 +70,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
       from: env.MAIL_FROM || `Turnia <${env.SMTP_USER}>`,
     };
   } else if (env.NODE_ENV === 'production') {
-    throw new Error('En producción hace falta configurar el correo (SMTP_USER y SMTP_PASSWORD)');
+    // Mientras no haya correo, hay que decirlo a propósito: sin él no se puede recuperar la contraseña.
+    if (env.MAIL_DISABLED !== 'true') {
+      throw new Error('En producción hace falta configurar el correo (SMTP_USER y SMTP_PASSWORD), o MAIL_DISABLED=true mientras no lo haya');
+    }
+    config.mailDisabled = true;
   }
 
   // Apple y Google solo se activan si están configurados.

@@ -47,6 +47,21 @@ export function createSmtpMailer(smtp: SmtpConfig): Mailer {
 }
 
 /**
+ * En el servidor, mientras no hay correo (MAIL_DISABLED=true): no envía nada y
+ * no escribe el contenido (los códigos para recuperar la contraseña no deben
+ * quedar en los registros).
+ */
+export function createDisabledMailer(): Mailer {
+  console.warn('[correo] Desactivado (MAIL_DISABLED=true): no se puede recuperar la contraseña hasta configurar SMTP.');
+  return {
+    async send(mail) {
+      console.warn(`[correo] Sin enviar a ${maskEmail(mail.to)}: el correo está desactivado.`);
+      throw new Error('El envío de correo todavía no está disponible');
+    },
+  };
+}
+
+/**
  * Sin correo configurado (solo en desarrollo): escribe el correo en la
  * consola del servidor, para poder probar sin cuenta de Gmail.
  */

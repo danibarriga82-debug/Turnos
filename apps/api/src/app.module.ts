@@ -22,7 +22,7 @@ import { MemberSummaryController, PlaceholderSummaryController } from './summary
 import { ShiftTypesController } from './shift-types.controller.js';
 import { PushService, PushTokenController } from './push.js';
 import { CalendarController } from './calendar.js';
-import { MAILER, createConsoleMailer, createSmtpMailer, type Mailer } from './mail.js';
+import { MAILER, createConsoleMailer, createDisabledMailer, createSmtpMailer, type Mailer } from './mail.js';
 import { APP_POOL, DbService } from './db/db.service.js';
 import { PgExceptionFilter } from './db/pg-exception.filter.js';
 import { UserContextInterceptor } from './db/user-context.interceptor.js';
@@ -48,7 +48,7 @@ export class AppModule implements OnApplicationShutdown {
         { provide: AUTH_POOL, useFactory: () => new pg.Pool({ connectionString: config.databaseAuthUrl }) },
         {
           provide: MAILER,
-          useValue: mailer ?? (config.smtp ? createSmtpMailer(config.smtp) : createConsoleMailer()),
+          useValue: mailer ?? (config.smtp ? createSmtpMailer(config.smtp) : config.mailDisabled ? createDisabledMailer() : createConsoleMailer()),
         },
         {
           provide: AUTH, inject: [AUTH_POOL, MAILER],
