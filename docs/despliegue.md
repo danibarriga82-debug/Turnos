@@ -36,10 +36,20 @@ se generan una vez (32 caracteres o más, aleatorios) y no se cambian.
 | `BETTER_AUTH_SECRET` | aleatorio, 32 caracteres o más |
 | `BETTER_AUTH_URL` | la dirección pública de la API, p. ej. `https://turnia-api.up.railway.app` |
 | `TRUSTED_ORIGINS` | `turnos://,exp://` (quitar `exp://` cuando ya no se use Expo Go) |
-| `WEB_ORIGINS` | la dirección del panel web, cuando lo haya |
+| `WEB_ORIGINS` | la misma dirección pública |
 | `MAIL_DISABLED` | `true` mientras no haya correo; quitarla al poner `SMTP_USER` y `SMTP_PASSWORD` |
 
 `PORT` se fija en `8080`, el puerto de la dirección pública.
+
+## Versión web
+
+El mismo `Dockerfile` exporta la app para el navegador y la API la sirve desde su
+propia dirección (`WEB_DIR`, `apps/api/src/web.ts`). Así la cookie de sesión
+funciona también en Safari. Se puede añadir a la pantalla de inicio del móvil.
+Los enlaces de invitación abren esta versión cuando la API está en internet.
+
+`CLIENT_IP_HEADER=x-real-ip` (puesta en el `Dockerfile`) es la cabecera con la IP
+de quien llama: sin ella, el límite de intentos se compartiría entre todos.
 
 ## Copias de seguridad
 

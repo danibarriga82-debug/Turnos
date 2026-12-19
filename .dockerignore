@@ -1,10 +1,9 @@
 **/node_modules
 **/dist
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.example
 .git
-apps/mobile/src
-apps/mobile/assets
 docs
 **/*.log
+**/.expo

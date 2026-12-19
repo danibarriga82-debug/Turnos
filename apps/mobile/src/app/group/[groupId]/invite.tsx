@@ -6,6 +6,7 @@ import { Text } from '../../../ui';
 import { showAlert } from '../../../alert';
 import QRCode from 'react-native-qrcode-svg';
 import { api, errorMessage } from '../../../api';
+import { API_URL } from '../../../config';
 import { styles } from '../../../styles';
 import { useLoad } from '../../../useLoad';
 import { Screen } from '../../../Screen';
@@ -22,8 +23,11 @@ export default function InviteScreen() {
   }, [groupId]);
   const [busy, setBusy] = useState(false);
 
-  // En Expo Go el enlace empieza por exp://; en la app publicada, por turnos://
-  const link = data ? Linking.createURL('unirse', { queryParams: { codigo: data.invitation.token } }) : '';
+  // Con el servidor en internet, el enlace abre la versión web: sirve a cualquiera,
+  // tenga o no la app. Con la API en este ordenador, abre la app (exp:// o turnos://).
+  const link = !data ? ''
+    : API_URL.startsWith('https://') ? `${API_URL}/unirse?codigo=${encodeURIComponent(data.invitation.token)}`
+      : Linking.createURL('unirse', { queryParams: { codigo: data.invitation.token } });
 
   function share() {
     if (!data) return;

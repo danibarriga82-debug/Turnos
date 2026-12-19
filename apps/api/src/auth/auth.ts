@@ -23,7 +23,11 @@ export function createAuth(config: ApiConfig, pool: pg.Pool, mailer: Mailer) {
     baseURL: config.authBaseUrl,
     basePath: '/api/auth',
     trustedOrigins: config.trustedOrigins,
-    advanced: { database: { generateId: 'uuid' } },
+    advanced: {
+      database: { generateId: 'uuid' },
+      // El límite de intentos va por IP; detrás de Railway, la dice esta cabecera.
+      ...(config.clientIpHeader ? { ipAddress: { ipAddressHeaders: [config.clientIpHeader] } } : {}),
+    },
     // El plugin de códigos por correo trae también iniciar sesión y verificar
     // el correo con código. Solo usamos recuperar la contraseña (S1, S4).
     disabledPaths: [

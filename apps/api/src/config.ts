@@ -26,6 +26,10 @@ export interface ApiConfig {
   smtp?: SmtpConfig;
   /** En producción sin correo todavía (MAIL_DISABLED=true): no se envía nada y no se escriben los códigos. */
   mailDisabled?: boolean;
+  /** Carpeta con la app exportada para el navegador; si está, la API la sirve (web.ts). */
+  webDir?: string;
+  /** Cabecera en la que el servidor de delante pone la IP de quien llama (límite de intentos). */
+  clientIpHeader?: string;
 }
 
 export interface SmtpConfig {
@@ -60,6 +64,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     pushEnabled: env.PUSH_ENABLED !== 'false',
   };
   config.trustedOrigins = [...list(env.TRUSTED_ORIGINS ?? 'turnos://'), ...config.webOrigins];
+
+  if (env.WEB_DIR) config.webDir = env.WEB_DIR;
+  if (env.CLIENT_IP_HEADER) config.clientIpHeader = env.CLIENT_IP_HEADER;
 
   if (env.SMTP_USER) {
     config.smtp = {

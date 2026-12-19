@@ -6,6 +6,7 @@ import { AppModule } from './app.module.js';
 import { AUTH, type Auth } from './auth/auth.js';
 import type { ApiConfig } from './config.js';
 import type { Mailer } from './mail.js';
+import { serveWeb } from './web.js';
 
 /** Crea la aplicación sin arrancarla (la usan main.ts y las pruebas). */
 export async function createApp(
@@ -44,6 +45,7 @@ export async function createApp(
     next();
   });
   http.all('/api/auth/*splat', toNodeHandler(auth));
+  if (config.webDir) serveWeb(app, config.webDir);
   // Hasta 1 MB: las fotos de perfil y de la organización (U1, U2) van dentro, en base64.
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
