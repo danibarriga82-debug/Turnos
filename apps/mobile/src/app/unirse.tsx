@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Text, TextInput } from '../ui';
@@ -54,6 +54,8 @@ export default function JoinScreen() {
   }
 
   if (!session) {
+    // En la web, sin sesión, la página principal acaba aquí: sin código, a iniciar sesión.
+    if (!params.codigo) return <Redirect href="/sign-in" />;
     return <SignInForm intro="Para unirte a un grupo, entra o crea tu cuenta." />;
   }
 
